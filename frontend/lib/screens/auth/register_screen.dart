@@ -5,6 +5,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:go_router/go_router.dart';
 import '../../context/auth_provider.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../components/glass_card.dart';
 import '../../components/glass_controls.dart';
 import '../../components/spectral_background.dart';
@@ -118,88 +119,89 @@ class _ExactRegisterScreenState extends State<ExactRegisterScreen> {
         backgroundColor: Colors.transparent,
         body: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              children: [
-                const SizedBox(height: 10),
-                // Header with Back Button
-                Row(
-                  children: [
-                    AppIconButton(
-                      icon: FeatherIcons.chevronLeft,
-                      onTap: () => context.pop(),
-                      background: true,
-                      borderRadius: 12,
-                      color: t.text,
-                    ),
-                  ],
-                ),
-
-                // const Spacer(flex: 1),
-                // Premium Typography Logo
-                Center(
-                  child: Column(
+            padding: EdgeInsets.symmetric(horizontal: Responsive.pagePadding(context)),
+            child: ResponsiveCenter(
+              maxWidth: 480,
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  // Header with Back Button
+                  Row(
                     children: [
-                      ShaderMask(
-                        shaderCallback: (bounds) => LinearGradient(
-                          colors: [
-                            Colors.white,
-                            Colors.white.withValues(alpha: 0.7),
-                          ],
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                        ).createShader(bounds),
-                        child: const Text(
-                          'Qlue',
-                          style: TextStyle(
-                            fontSize: 40,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -1.5,
-                            fontFamily: 'Montserrat',
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        "Join the AI Career Revolution",
-                        style: TextStyle(
-                          color: t.textSecondary,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 1.5,
-                          fontFamily: 'Montserrat',
-                        ),
+                      AppIconButton(
+                        icon: FeatherIcons.chevronLeft,
+                        onTap: () => context.pop(),
+                        background: true,
+                        borderRadius: 12,
+                        color: t.text,
                       ),
                     ],
                   ),
-                ),
 
-                // const Spacer(flex: 2),
-                const SizedBox(height: 50),
-
-                // Unified Register Card
-                GlassCard(
-                  borderRadius: 32,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 24,
-                    vertical: 16,
-                  ),
-                  hasMetallicBorder: true,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        "Create Account",
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: t.text,
-                          fontFamily: 'Montserrat',
+                  // Premium Typography Logo
+                  Center(
+                    child: Column(
+                      children: [
+                        ShaderMask(
+                          shaderCallback: (bounds) => LinearGradient(
+                            colors: [
+                              Colors.white,
+                              Colors.white.withValues(alpha: 0.7),
+                            ],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ).createShader(bounds),
+                          child: Text(
+                            'Qlue',
+                            style: TextStyle(
+                              fontSize: Responsive.sp(context, 40),
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -1.5,
+                              fontFamily: 'Montserrat',
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        Text(
+                          "Join the AI Career Revolution",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: t.textSecondary,
+                            fontSize: Responsive.sp(context, 10),
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 1.5,
+                            fontFamily: 'Montserrat',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  SizedBox(height: Responsive.vh(context, 0.035, min: 14, max: 44)),
+
+                  // Unified Register Card
+                  GlassCard(
+                    borderRadius: 32,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: Responsive.dp(context, 22),
+                      vertical: 16,
+                    ),
+                    hasMetallicBorder: true,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          "Create Account",
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(context, 20),
+                            fontWeight: FontWeight.w800,
+                            color: t.text,
+                            fontFamily: 'Montserrat',
+                          ),
+                        ),
                       const SizedBox(height: 16),
 
                       if (_error.isNotEmpty)
@@ -367,38 +369,48 @@ class _ExactRegisterScreenState extends State<ExactRegisterScreen> {
                         onTap: _googleLoading ? null : _handleGoogleSignIn,
                         borderRadius: 18,
                         padding: EdgeInsets.zero,
-                        child: SizedBox(
-                          height: 52,
-                          child: Center(
-                            child: _googleLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                      color: Colors.white,
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      SvgPicture.string(
-                                        '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>',
-                                        width: 18,
-                                        height: 18,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: Responsive.dp(context, 50).clamp(46.0, 56.0),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: Center(
+                              child: _googleLoading
+                                  ? const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                        color: Colors.white,
+                                        strokeWidth: 2,
                                       ),
-                                      const SizedBox(width: 10),
-                                      Text(
-                                        "Continue with Google",
-                                        style: TextStyle(
-                                          color: t.textSecondary,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w600,
-                                          fontFamily: 'Montserrat',
+                                    )
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SvgPicture.string(
+                                          '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/><path fill="none" d="M0 0h48v48H0z"/></svg>',
+                                          width: 18,
+                                          height: 18,
                                         ),
-                                      ),
-                                    ],
-                                  ),
+                                        const SizedBox(width: 10),
+                                        Flexible(
+                                          child: Text(
+                                            "Continue with Google",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: t.textSecondary,
+                                              fontSize: Responsive.sp(context, 13),
+                                              fontWeight: FontWeight.w600,
+                                              fontFamily: 'Montserrat',
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
                           ),
                         ),
                       ),
@@ -409,14 +421,15 @@ class _ExactRegisterScreenState extends State<ExactRegisterScreen> {
                 const SizedBox(height: 20),
 
                 // Back to Login
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       "Already have an account? ",
                       style: TextStyle(
                         color: t.textSecondary,
-                        fontSize: 13,
+                        fontSize: Responsive.sp(context, 13),
                         fontFamily: 'Montserrat',
                       ),
                     ),
@@ -426,7 +439,7 @@ class _ExactRegisterScreenState extends State<ExactRegisterScreen> {
                         "Sign In",
                         style: TextStyle(
                           color: t.primary,
-                          fontSize: 13,
+                          fontSize: Responsive.sp(context, 13),
                           fontWeight: FontWeight.bold,
                           fontFamily: 'Montserrat',
                         ),
@@ -436,7 +449,8 @@ class _ExactRegisterScreenState extends State<ExactRegisterScreen> {
                 ),
 
                 const SizedBox(height: 20),
-              ],
+                ],
+              ),
             ),
           ),
         ),

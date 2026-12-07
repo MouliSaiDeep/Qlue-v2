@@ -15,6 +15,7 @@ import 'context/dashboard_provider.dart';
 import 'context/notification_inbox_provider.dart';
 import 'context/appearance_provider.dart';
 import 'core/theme.dart';
+import 'core/responsive.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -196,6 +197,13 @@ class _RouterWrapperState extends State<RouterWrapper> {
         theme: AppTheme.darkTheme,
         themeMode: themeNotifier.themeMode,
         routerConfig: _router,
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          return MediaQuery(
+            data: Responsive.clampMediaQuery(mq),
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       ),
     );
   }

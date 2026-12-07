@@ -44,4 +44,95 @@ class SpeechNoiseGateTest {
         repeat(5) { gate.append(ByteArray(2560), it * 1280L, emit) }; gate.finish(emit)
         assertTrue(activity.none { it })
     }
+
+    private fun pcmChunk(amplitude: Int): ByteArray {
+        val lo = (amplitude and 0xff).toByte()
+        val hi = ((amplitude ushr 8) and 0xff).toByte()
+        return ByteArray(2560) { i -> if (i % 2 == 0) lo else hi }
+    }
+
+    @Test fun `brief noise bursts shorter than onset duration are suppressed`() {
+        var chunk = 0
+        val gate = SpeechNoiseGate(
+            classify = { chunk in 2..3 },
+            minSpeechRms = 0.012,
+            noiseMultiplier = 2.2,
+            speakerFloorRatio = 0.22,
+            maxSpeakerFloor = 0.035,
+            onsetChunks = 3,
+        )
+        val emitted = mutableListOf<Pair<ByteArray, Boolean>>()
+        for (i in 0 until 8) {
+            chunk = i
+            val bytes = if (i in 2..3) pcmChunk(4000) else pcmChunk(100)
+            gate.append(bytes, i * 1280L) { b, _, speech, _ -> emitted.add(b to speech) }
+        }
+        gate.finish { b, _, speech, _ -> emitted.add(b to speech) }
+        assertTrue(emitted.none { it.second })
+        assertTrue(emitted.all { (b, _) -> b.all { it == 0.toByte() } })
+    }
+
+    @Test fun `crowded ambient noise floor rejects far field chatter while near field voice passes`() {
+        var chunk = 0
+        val gate = SpeechNoiseGate(
+            classify = { chunk >= 10 },
+            minSpeechRms = 0.012,
+            noiseMultiplier = 2.2,
+            speakerFloorRatio = 0.22,
+            maxSpeakerFloor = 0.035,
+            onsetChunks = 3,
+        )
+        val activity = mutableListOf<Boolean>()
+        val kept = mutableListOf<Boolean>()
+        for (i in 0 until 20) {
+            chunk = i
+            // 0..9: ambient crowd (RMS ~0.024)
+            // 10..13: far-field chatter triggering VAD (RMS ~0.039 < 0.024*2.2)
+            // 14..18: candidate speaking into mic (RMS ~0.122)
+            // 19: silence
+            val amp = when (i) {
+                in 0..9 -> 800
+                in 10..13 -> 1300
+                in 14..18 -> 4000
+                else -> 800
+            }
+            gate.append(pcmChunk(amp), i * 1280L) { b, _, speech, _ ->
+                activity.add(speech)
+                kept.add(b.any { it != 0.toByte() })
+            }
+        }
+        gate.finish { b, _, speech, _ ->
+            activity.add(speech)
+            kept.add(b.any { it != 0.toByte() })
+        }
+        assertTrue(activity.subList(0, 16).none { it })
+        assertTrue(activity[16] && activity[17] && activity[18])
+        assertTrue(kept[14]) // 160ms pre-roll retained before speech confirmation at 16
+        assertFalse(kept[10]) // far-field chatter zero-filled
+    }
+
+    @Test fun `post answer chatter below speaker floor is gated out`() {
+        var chunk = 0
+        val gate = SpeechNoiseGate(
+            classify = { chunk in 2..6 || chunk in 10..15 },
+            minSpeechRms = 0.012,
+            noiseMultiplier = 2.2,
+            speakerFloorRatio = 0.22,
+            maxSpeakerFloor = 0.035,
+            onsetChunks = 3,
+        )
+        val activity = mutableListOf<Boolean>()
+        for (i in 0 until 18) {
+            chunk = i
+            val amp = when (i) {
+                in 2..6 -> 5000 // ~0.15 RMS speaker voice -> floor ~0.033
+                in 10..15 -> 900 // ~0.027 RMS crowd chatter
+                else -> 100
+            }
+            gate.append(pcmChunk(amp), i * 1280L) { _, _, speech, _ -> activity.add(speech) }
+        }
+        gate.finish { _, _, speech, _ -> activity.add(speech) }
+        assertTrue(activity.subList(4, 7).all { it })
+        assertTrue(activity.subList(10, 18).none { it })
+    }
 }

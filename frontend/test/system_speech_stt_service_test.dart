@@ -393,4 +393,43 @@ void main() {
       await phone.controller.close();
     },
   );
+
+  testWidgets(
+    'crowded noise false speechStart and speechEnd cycles do not reset post-answer countdown',
+    (tester) async {
+      final phone = IdlePhoneSpeech(), socket = transport.Socket();
+      final speech = service(tester, phone);
+      final p = InterviewProvider(
+        sttService: speech,
+        ttsService: fixture.FakeTts(),
+      )..debugAttachSocket(socket, 's');
+      socket.question('q0', 0);
+      await tester.pump();
+      await tester.pump();
+      phone.emit('speechStart');
+      phone.emit('partial', text: 'my complete answer');
+      phone.emit('speechEnd');
+      phone.emit('final', text: 'my complete answer');
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 2));
+      phone.emit('speechStart');
+      await tester.pump(const Duration(milliseconds: 1500));
+      phone.emit('speechEnd');
+      phone.emit('noMatch', code: 7);
+      await tester.pump();
+      await tester.pump();
+      expect(socket.sent, isEmpty);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump();
+      expect(
+        socket.sent.single['payload']['textTranscript'],
+        'my complete answer',
+      );
+      p.dispose();
+      socket.dispose();
+      await tester.pump();
+      await phone.controller.close();
+    },
+  );
 }

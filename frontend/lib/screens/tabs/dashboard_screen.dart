@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../components/avatar.dart';
 import '../../context/auth_provider.dart';
 import '../../context/dashboard_provider.dart';
@@ -72,6 +73,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     final t = AppThemeColors.of(context);
     final topPadding = MediaQuery.of(context).padding.top;
     final bottomPadding = MediaQuery.of(context).padding.bottom;
+    final hPad = Responsive.pagePadding(context);
 
     context.select<DashboardProvider, Object>(
       (p) =>
@@ -124,10 +126,10 @@ class _DashboardScreenState extends State<DashboardScreen>
               // OVERALL PERFORMANCE & MINI STATS
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: SizedBox(
-                    height: 125,
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
+                  child: IntrinsicHeight(
                     child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(child: _buildScoreDisplay(t, avgScore)),
                         const SizedBox(width: 12),
@@ -151,20 +153,23 @@ class _DashboardScreenState extends State<DashboardScreen>
               // 2x2 MODULE GRID
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 14, left: 24, right: 24),
+                  padding: EdgeInsets.only(top: 14, left: hPad, right: hPad),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       _buildSectionTitle(t, "Modules Overview"),
                       const SizedBox(height: 0),
-                      GridView.count(
+                      GridView(
                         padding: const EdgeInsets.only(top: 14, bottom: 14),
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        crossAxisCount: 2,
-                        mainAxisSpacing: 12,
-                        crossAxisSpacing: 12,
-                        childAspectRatio: 1.6,
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 12,
+                          crossAxisSpacing: 12,
+                          mainAxisExtent:
+                              Responsive.dp(context, 96).clamp(88.0, 118.0),
+                        ),
                         children: [
                           PremiumFlipCard(
                             onFlip: (isFront) => isFront
@@ -244,29 +249,38 @@ class _DashboardScreenState extends State<DashboardScreen>
               // PERFORMANCE RADAR WITH DROPDOWN
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 4, left: 24, right: 24),
+                  padding: EdgeInsets.only(top: 4, left: hPad, right: hPad),
                   child: GlassCard(
                     hasMetallicBorder: true,
-                    padding: const EdgeInsets.all(20),
+                    padding: EdgeInsets.all(Responsive.dp(context, 20)),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            _buildSectionTitle(t, "Performance Radar"),
+                            Expanded(
+                              child: _buildSectionTitle(t, "Performance Radar"),
+                            ),
+                            const SizedBox(width: 8),
                             _buildRadarDropdown(t),
                           ],
                         ),
                         const SizedBox(height: 20),
-                        Center(
-                          child: SpiderChart(
-                            data: dashboard.radarData.getDimensionsForModule(
-                              _selectedRadar,
-                            ),
-                            maxValue: 1.0,
-                            size: MediaQuery.of(context).size.width * 0.45,
-                          ),
+                        LayoutBuilder(
+                          builder: (context, constraints) {
+                            final chartSize = (constraints.maxWidth * 0.62)
+                                .clamp(150.0, 240.0);
+                            return Center(
+                              child: SpiderChart(
+                                data: dashboard.radarData.getDimensionsForModule(
+                                  _selectedRadar,
+                                ),
+                                maxValue: 1.0,
+                                size: chartSize,
+                              ),
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                       ],
@@ -278,44 +292,74 @@ class _DashboardScreenState extends State<DashboardScreen>
               // STRENGTHS & IMPROVEMENTS
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 32, left: 24, right: 24),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildKeyAreaCard(
-                          t,
-                          "Strengths",
-                          summary.strengths.isNotEmpty
-                              ? summary.strengths.toList()
-                              : [
-                                  "Complete an interview",
-                                  "to see your strengths",
-                                ],
-                          FeatherIcons.zap,
-                          t.accentGreen,
+                  padding: EdgeInsets.only(top: 32, left: hPad, right: hPad),
+                  child: Responsive.isCompact(context)
+                      ? Column(
+                          children: [
+                            _buildKeyAreaCard(
+                              t,
+                              "Strengths",
+                              summary.strengths.isNotEmpty
+                                  ? summary.strengths.toList()
+                                  : [
+                                      "Complete an interview",
+                                      "to see your strengths",
+                                    ],
+                              FeatherIcons.zap,
+                              t.accentGreen,
+                            ),
+                            const SizedBox(height: 12),
+                            _buildKeyAreaCard(
+                              t,
+                              "To Improve",
+                              summary.improvements.isNotEmpty
+                                  ? summary.improvements.toList()
+                                  : ["Complete an interview", "to see insights"],
+                              FeatherIcons.trendingUp,
+                              t.warning,
+                            ),
+                          ],
+                        )
+                      : IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: _buildKeyAreaCard(
+                                  t,
+                                  "Strengths",
+                                  summary.strengths.isNotEmpty
+                                      ? summary.strengths.toList()
+                                      : [
+                                          "Complete an interview",
+                                          "to see your strengths",
+                                        ],
+                                  FeatherIcons.zap,
+                                  t.accentGreen,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _buildKeyAreaCard(
+                                  t,
+                                  "To Improve",
+                                  summary.improvements.isNotEmpty
+                                      ? summary.improvements.toList()
+                                      : ["Complete an interview", "to see insights"],
+                                  FeatherIcons.trendingUp,
+                                  t.warning,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildKeyAreaCard(
-                          t,
-                          "To Improve",
-                          summary.improvements.isNotEmpty
-                              ? summary.improvements.toList()
-                              : ["Complete an interview", "to see insights"],
-                          FeatherIcons.trendingUp,
-                          t.warning,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
 
               // TIPS SECTION
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(top: 32, left: 24, right: 24),
+                  padding: EdgeInsets.only(top: 32, left: hPad, right: hPad),
                   child: GlassCard(
                     hasMetallicBorder: true,
                     tintColor: t.primary,
@@ -592,48 +636,58 @@ class _DashboardScreenState extends State<DashboardScreen>
     return GlassCard(
       hasMetallicBorder: true,
       hasGlow: true,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(Responsive.dp(context, 18)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                "Avg Score",
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white70,
+              Flexible(
+                child: Text(
+                  "Avg Score",
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: Responsive.sp(context, 12),
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white70,
+                  ),
                 ),
               ),
               Icon(FeatherIcons.trendingUp, size: 14, color: t.accentGreen),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                "$score",
-                style: const TextStyle(
-                  fontSize: 48,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                  height: 1.0,
-                ),
-              ),
-              const Padding(
-                padding: EdgeInsets.only(bottom: 8, left: 4),
-                child: Text(
-                  "/100",
+          const SizedBox(height: 10),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  "$score",
                   style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white38,
+                    fontSize: Responsive.sp(context, 44),
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
+                    height: 1.0,
                   ),
                 ),
-              ),
-            ],
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6, left: 4),
+                  child: Text(
+                    "/100",
+                    style: TextStyle(
+                      fontSize: Responsive.sp(context, 15),
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white38,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -670,22 +724,27 @@ class _DashboardScreenState extends State<DashboardScreen>
   ) {
     return GlassCard(
       hasMetallicBorder: true,
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(Responsive.dp(context, 16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Icon(icon, size: 18, color: color),
           const SizedBox(height: 10),
-          Text(
-            val,
-            style: TextStyle(
-              // Matches the Avg Score display weight/scale so the two cards
-              // no longer look mismatched.
-              fontSize: 30,
-              fontWeight: FontWeight.w900,
-              color: t.text,
-              letterSpacing: -1,
-              height: 1.0,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              val,
+              style: TextStyle(
+                // Matches the Avg Score display weight/scale so the two cards
+                // no longer look mismatched.
+                fontSize: Responsive.sp(context, 30),
+                fontWeight: FontWeight.w900,
+                color: t.text,
+                letterSpacing: -1,
+                height: 1.0,
+              ),
             ),
           ),
           const SizedBox(height: 4),
@@ -693,7 +752,10 @@ class _DashboardScreenState extends State<DashboardScreen>
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: t.textTertiary),
+            style: TextStyle(
+              fontSize: Responsive.sp(context, 11),
+              color: t.textTertiary,
+            ),
           ),
         ],
       ),
@@ -707,6 +769,7 @@ class _DashboardScreenState extends State<DashboardScreen>
     IconData icon,
     Color color,
   ) {
+    final iconBoxSize = Responsive.dp(context, 48).clamp(40.0, 56.0);
     return GlassCard(
       hasMetallicBorder: true,
       padding: EdgeInsets.zero,
@@ -732,24 +795,33 @@ class _DashboardScreenState extends State<DashboardScreen>
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            padding: EdgeInsets.symmetric(
+              horizontal: Responsive.dp(context, 12),
+              vertical: 10,
+            ),
             child: Row(
               children: [
                 // Left: Icon in square
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: iconBoxSize,
+                  height: iconBoxSize,
                   decoration: BoxDecoration(
                     color: t.bgSecondary,
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(14),
                     border: Border.all(
                       color: t.border.withValues(alpha: 0.5),
                       width: 0.8,
                     ),
                   ),
-                  child: Center(child: Icon(icon, size: 26, color: color)),
+                  child: Center(
+                    child: Icon(
+                      icon,
+                      size: Responsive.dp(context, 22).clamp(18.0, 26.0),
+                      color: color,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 16),
+                SizedBox(width: Responsive.dp(context, 12)),
                 // Right: Text stack
                 Expanded(
                   child: Column(
@@ -758,21 +830,25 @@ class _DashboardScreenState extends State<DashboardScreen>
                     children: [
                       Text(
                         title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: Responsive.sp(context, 15.5),
                           fontWeight: FontWeight.w900,
                           color: t.text,
                           letterSpacing: -0.5,
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(
                         subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: Responsive.sp(context, 11),
                           color: t.textTertiary,
                           fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.3,
                         ),
                       ),
                     ],
@@ -1130,8 +1206,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                 children: [
                   Text(
                     s.topic,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: Responsive.sp(context, 16),
                       fontWeight: FontWeight.bold,
                       color: t.text,
                     ),
@@ -1139,7 +1217,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                   const SizedBox(height: 2),
                   Text(
                     s.dateText,
-                    style: TextStyle(fontSize: 12, color: t.textSecondary),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: Responsive.sp(context, 12),
+                      color: t.textSecondary,
+                    ),
                   ),
                 ],
               ),

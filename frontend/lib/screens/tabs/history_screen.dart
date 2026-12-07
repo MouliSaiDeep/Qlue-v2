@@ -8,6 +8,7 @@ import 'package:frontend/components/staggered_fade_in.dart';
 import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../context/auth_provider.dart';
 import '../../context/appearance_provider.dart';
 import '../../context/dashboard_provider.dart';
@@ -110,7 +111,20 @@ class TimelineSessionCard extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(s.dateText.toUpperCase(), style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: t.textTertiary, letterSpacing: 1.5)),
+                          Expanded(
+                            child: Text(
+                              s.dateText.toUpperCase(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: Responsive.sp(context, 10),
+                                fontWeight: FontWeight.bold,
+                                color: t.textTertiary,
+                                letterSpacing: 1.5,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
@@ -118,18 +132,25 @@ class TimelineSessionCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(color: t.primary.withValues(alpha: 0.2)),
                             ),
-                            child: Text("${s.score}%", style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: t.primary)),
+                            child: Text("${s.score}%", style: TextStyle(fontSize: Responsive.sp(context, 16), fontWeight: FontWeight.bold, color: t.primary)),
                           ),
                         ],
                       ),
                       const SizedBox(height: 16),
-                      Text(s.topic, style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: t.text, letterSpacing: -0.8)),
+                      Text(s.topic, style: TextStyle(fontSize: Responsive.sp(context, 21), fontWeight: FontWeight.bold, color: t.text, letterSpacing: -0.8)),
                       const SizedBox(height: 6),
                       Row(
                         children: [
                           Icon(FeatherIcons.zap, size: 12, color: t.primary),
                           const SizedBox(width: 8),
-                          Text("${s.moduleType[0].toUpperCase()}${s.moduleType.substring(1).toLowerCase()} • Practice Session", style: TextStyle(fontSize: 12, color: t.textSecondary, fontWeight: FontWeight.w500)),
+                          Expanded(
+                            child: Text(
+                              "${s.moduleType[0].toUpperCase()}${s.moduleType.substring(1).toLowerCase()} • Practice Session",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: Responsive.sp(context, 12), color: t.textSecondary, fontWeight: FontWeight.w500),
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -200,6 +221,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
     final sessions = _getFilteredSessions(dashboard.history);
     
     final topPadding = MediaQuery.of(context).padding.top;
+    final hPad = Responsive.pagePadding(context);
     final total = sessions.length;
     final avgScore = total > 0 ? (sessions.fold(0, (sum, s) => sum + s.score).toDouble() / total).round() : 0;
 
@@ -213,7 +235,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             // HEADER WITH AVATAR
             SliverToBoxAdapter(
               child: Padding(
-                padding: EdgeInsets.only(top: topPadding + 16, left: 24, right: 24, bottom: 20),
+                padding: EdgeInsets.only(top: topPadding + 16, left: hPad, right: hPad, bottom: 20),
                 child: Row(
                   children: [
                      GestureDetector(
@@ -226,14 +248,16 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       ),
                     ),
                     const SizedBox(width: 16),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text("Previous", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: t.text, letterSpacing: -0.5)),
-                        Text("Practice History", style: TextStyle(fontSize: 11, color: t.textSecondary, fontWeight: FontWeight.w500)),
-                      ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text("Previous", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 20), fontWeight: FontWeight.bold, color: t.text, letterSpacing: -0.5)),
+                          Text("Practice History", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 11), color: t.textSecondary, fontWeight: FontWeight.w500)),
+                        ],
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     // Stylized Trail Icon (Functional Filter)
                     PopupMenuButton<String>(
                       initialValue: _selectedFilter,
@@ -283,18 +307,18 @@ class _HistoryScreenState extends State<HistoryScreen> {
             else ...[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: EdgeInsets.symmetric(horizontal: hPad),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                     Text("Showing by $_selectedFilter", style: TextStyle(fontSize: 14, color: t.primary, fontWeight: FontWeight.bold)),
+                     Text("Showing by $_selectedFilter", style: TextStyle(fontSize: Responsive.sp(context, 14), color: t.primary, fontWeight: FontWeight.bold)),
                      const SizedBox(height: 20),
-                     Row(
+                     Wrap(
+                       spacing: 8,
+                       runSpacing: 8,
                        children: [
                          _buildBadge(t, "Total", "$total"),
-                         const SizedBox(width: 8),
                          _buildBadge(t, "Avg", "$avgScore%"),
-                         const SizedBox(width: 8),
                          _buildBadge(t, "Streak", "${_calculateStreak(sessions)}d"),
                        ],
                      ),
@@ -306,7 +330,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.only(left: 24, right: 24, bottom: 120),
+              padding: EdgeInsets.only(left: hPad, right: hPad, bottom: 120),
               sliver: SliverList(delegate: SliverChildBuilderDelegate(
                 (context, index) {
                   final card = TimelineSessionCard(
@@ -449,9 +473,10 @@ class _HistoryScreenState extends State<HistoryScreen> {
         border: Border.all(color: t.metallicBorder.withValues(alpha: 0.1)),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text("$label: ", style: TextStyle(fontSize: 12, color: t.textTertiary)),
-          Text(value, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: t.text)),
+          Text("$label: ", style: TextStyle(fontSize: Responsive.sp(context, 12), color: t.textTertiary)),
+          Text(value, style: TextStyle(fontSize: Responsive.sp(context, 12), fontWeight: FontWeight.bold, color: t.text)),
         ],
       ),
     );

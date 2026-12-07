@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:feather_icons/feather_icons.dart';
 import '../../../core/theme.dart';
+import '../../../core/responsive.dart';
 import '../../../components/glass_card.dart';
 
 class SettingRow extends StatelessWidget {
@@ -48,8 +49,10 @@ class SettingRow extends StatelessWidget {
                 flex: 2,
                 child: Text(
                   label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: Responsive.sp(context, 15),
                     fontWeight: FontWeight.w500,
                     color: destructive ? t.error : t.text,
                   ),
@@ -59,7 +62,15 @@ class SettingRow extends StatelessWidget {
               if (right != null)
                 Flexible(
                   flex: 2,
-                  child: Align(alignment: Alignment.centerRight, child: right!),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: DefaultTextStyle.merge(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.right,
+                      child: right!,
+                    ),
+                  ),
                 )
               else if (onPress != null && !destructive)
                 Icon(

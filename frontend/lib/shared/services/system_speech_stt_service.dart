@@ -132,7 +132,9 @@ class SystemSpeechSttService extends SttService {
   Duration _quiet = Duration.zero;
   Duration _quietBeforeSpeech = Duration.zero;
   bool _heardBeforeSpeech = false;
+  bool _utteranceProducedText = false;
   Duration? _quietSince;
+  Duration? _speechStartedAt;
   Timer? _endpointTimer, _readinessTimer;
   Completer<void>? _flush;
   Function(String)? _partial, _final, _status;
@@ -250,6 +252,8 @@ class SystemSpeechSttService extends SttService {
         _freezeQuiet();
         _quietBeforeSpeech = _quiet;
         _heardBeforeSpeech = _heard;
+        _speechStartedAt = _now;
+        _utteranceProducedText = false;
         _quiet = Duration.zero;
         _speaking = true;
         _heard = true;
@@ -259,11 +263,21 @@ class SystemSpeechSttService extends SttService {
       case 'speechEnd':
         _speaking = false;
         _activity?.call(false);
-        _quiet = Duration.zero;
+        if (_utteranceProducedText || !_heardBeforeSpeech) {
+          _quiet = Duration.zero;
+        } else {
+          final elapsed = _speechStartedAt == null
+              ? Duration.zero
+              : _now - _speechStartedAt!;
+          _quiet =
+              _quietBeforeSpeech +
+              (elapsed.isNegative ? Duration.zero : elapsed);
+        }
         _armQuiet();
         break;
       case 'partial':
         if (_segmentFinal) return;
+        if (text.isNotEmpty && text != _draft) _utteranceProducedText = true;
         _draft = text;
         _partial?.call(_text);
         break;
@@ -273,12 +287,16 @@ class SystemSpeechSttService extends SttService {
           return;
         }
         if (text.isNotEmpty) {
+          _utteranceProducedText = true;
+          _speechStartedAt = null;
+          _quiet = Duration.zero;
           _segments.add(text);
           _interrupted = '';
         }
         _draft = '';
         _utteranceHeard = false;
         _final?.call(_text);
+        if (!_speaking && !_closing && text.isNotEmpty) _armQuiet();
         if (_closing && _flush?.isCompleted == false) _flush!.complete();
         break;
       case 'final':
@@ -289,6 +307,9 @@ class SystemSpeechSttService extends SttService {
         }
         _segmentFinal = true;
         if (text.isNotEmpty) {
+          _utteranceProducedText = true;
+          _speechStartedAt = null;
+          _quiet = Duration.zero;
           _segments.add(text);
           _interrupted = '';
         }
@@ -338,9 +359,15 @@ class SystemSpeechSttService extends SttService {
     }
     _freezeQuiet();
     if (_utteranceHeard) {
-      _quiet += _quietBeforeSpeech;
+      final elapsed = _speechStartedAt == null
+          ? Duration.zero
+          : _now - _speechStartedAt!;
+      _quiet =
+          _quietBeforeSpeech + (elapsed.isNegative ? Duration.zero : elapsed);
       _heard = _heardBeforeSpeech;
     }
+    _speechStartedAt = null;
+    _utteranceProducedText = false;
     _speaking = false;
     _utteranceHeard = false;
     _segmentFinal = true;
@@ -510,6 +537,8 @@ class SystemSpeechSttService extends SttService {
     _interrupted = '';
     _heard = _ended = _closing = _segmentFinal = false;
     _quiet = Duration.zero;
+    _speechStartedAt = null;
+    _utteranceProducedText = false;
     _identity = null;
   }
 

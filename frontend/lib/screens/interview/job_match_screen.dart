@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../core/models/resume_model.dart';
 import '../../context/resume_provider.dart';
 import '../../components/glass_card.dart';
@@ -220,8 +221,15 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
           centerTitle: true,
         ),
         body: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 40),
-          child: Column(
+          padding: EdgeInsets.fromLTRB(
+            Responsive.pagePadding(context),
+            8,
+            Responsive.pagePadding(context),
+            40,
+          ),
+          child: ResponsiveCenter(
+            maxWidth: 580,
+            child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // ---------------- INPUT CARD ----------------
@@ -351,6 +359,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
               ],
             ],
           ),
+          ),
         ),
       ),
     );
@@ -370,11 +379,12 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
             ? const Color(0xFFFBBF24) // mustard
             : const Color(0xFFF87171)); // red
 
+    final gaugeWidth = (Responsive.sizeOf(context).width * 0.50).clamp(150.0, 200.0);
     return GlassCard(
       hasMetallicBorder: true,
       glowColor: scoreColor,
       glowRadius: 40,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(Responsive.dp(context, 20)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -383,17 +393,17 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
               progress: score / 100.0,
               color: scoreColor,
               trackColor: t.metallicBorder.withValues(alpha: 0.25),
-              width: 200,
+              width: gaugeWidth,
               center: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text("$score%",
                       style: TextStyle(
-                          fontSize: 34,
+                          fontSize: Responsive.sp(context, 34),
                           fontWeight: FontWeight.w900,
                           color: scoreColor)),
                   Text("Profile Match",
-                      style: TextStyle(fontSize: 11, color: t.textTertiary)),
+                      style: TextStyle(fontSize: Responsive.sp(context, 11), color: t.textTertiary)),
                 ],
               ),
             ),

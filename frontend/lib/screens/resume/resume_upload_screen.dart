@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../core/models/resume_model.dart';
 import '../../context/resume_provider.dart';
 import '../../components/glass_card.dart';
@@ -106,35 +107,40 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         final t = AppThemeColors.of(ctx);
-        return GlassCard(
-          margin: const EdgeInsets.only(top: 80),
-          padding: const EdgeInsets.all(24),
-          borderRadius: 32,
-          hasMetallicBorder: true,
-          child: Column(
-            children: [
-               Container(width: 40, height: 4, decoration: BoxDecoration(color: t.border.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
-               const SizedBox(height: 24),
-               Row(
-                 children: [
-                   Container(
-                     padding: const EdgeInsets.all(12),
-                     decoration: BoxDecoration(color: t.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
-                     child: Icon(FeatherIcons.fileText, color: t.primary, size: 24),
+        final mq = MediaQuery.of(ctx);
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+            child: GlassCard(
+              margin: const EdgeInsets.only(top: 64),
+              padding: EdgeInsets.all(Responsive.pagePadding(ctx)),
+              borderRadius: 32,
+              hasMetallicBorder: true,
+              child: Column(
+                children: [
+                   Container(width: 40, height: 4, decoration: BoxDecoration(color: t.border.withValues(alpha: 0.3), borderRadius: BorderRadius.circular(2))),
+                   const SizedBox(height: 20),
+                   Row(
+                     children: [
+                       Container(
+                         padding: const EdgeInsets.all(12),
+                         decoration: BoxDecoration(color: t.primary.withValues(alpha: 0.1), shape: BoxShape.circle),
+                         child: Icon(FeatherIcons.fileText, color: t.primary, size: 24),
+                       ),
+                       const SizedBox(width: 14),
+                       Expanded(
+                         child: Column(
+                           crossAxisAlignment: CrossAxisAlignment.start,
+                           children: [
+                             Text("Resume Profile", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(ctx, 21), fontWeight: FontWeight.bold, color: t.text)),
+                             Text(r.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(ctx, 13.5), color: t.textSecondary)),
+                           ],
+                         )
+                       ),
+                       AppIconButton(icon: FeatherIcons.x, color: t.textTertiary, onTap: () => Navigator.pop(ctx))
+                     ],
                    ),
-                   const SizedBox(width: 16),
-                   Expanded(
-                     child: Column(
-                       crossAxisAlignment: CrossAxisAlignment.start,
-                       children: [
-                         Text("Resume Profile", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: t.text)),
-                         Text(r.fileName, style: TextStyle(fontSize: 14, color: t.textSecondary)),
-                       ],
-                     )
-                   ),
-                   AppIconButton(icon: FeatherIcons.x, color: t.textTertiary, onTap: () => Navigator.pop(ctx))
-                 ],
-               ),
                const SizedBox(height: 24),
                 Expanded(
                   child: ListView(
@@ -217,6 +223,8 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
                 )
             ],
           ),
+            ),
+          ),
         );
       }
     );
@@ -246,6 +254,7 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
   Widget build(BuildContext context) {
     final t = AppThemeColors.of(context);
     final topPadding = MediaQuery.of(context).padding.top;
+    final hPad = Responsive.pagePadding(context);
 
     final provider = context.watch<ResumeProvider>();
     final resumes = provider.resumes;
@@ -256,16 +265,27 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
         floatingActionButton: AppButton(
           onTap: _isUploading ? null : _handleUpload,
           expand: false,
-          height: 56,
+          height: 54,
           borderRadius: 30,
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 24),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: Responsive.dp(context, 20)),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(FeatherIcons.plus, color: Colors.white, size: 20),
-                SizedBox(width: 12),
-                Text("Upload New", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                const Icon(FeatherIcons.plus, color: Colors.white, size: 20),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    "Upload New",
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: Responsive.sp(context, 15.5),
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -275,7 +295,7 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
           children: [
             // HEADER
             Padding(
-              padding: EdgeInsets.only(top: topPadding + 16, left: 24, right: 24, bottom: 24),
+              padding: EdgeInsets.only(top: topPadding + 16, left: hPad, right: hPad, bottom: 24),
               child: Row(
                 children: [
                   AppIconButton(
@@ -325,7 +345,7 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
                 : provider.error != null && resumes.isEmpty
                 ? DataLoadError(message: provider.error!, onRetry: () => provider.fetchResumes())
                 : ListView.builder(
-                    padding: const EdgeInsets.only(top: 0, bottom: 100, left: 24, right: 24),
+                    padding: EdgeInsets.only(top: 0, bottom: 100, left: hPad, right: hPad),
                     itemCount: (resumes.isEmpty && !_isUploading) ? 1 : resumes.length + (_isUploading ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (resumes.isEmpty && !_isUploading) {
@@ -386,9 +406,9 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    Text(resume.fileName, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: t.text)),
+                                    Text(resume.fileName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 16), fontWeight: FontWeight.bold, color: t.text)),
                                     const SizedBox(height: 4),
-                                    Text("${(resume.fileSize / 1024 / 1024).toStringAsFixed(1)} MB • Professional PDF • ${resume.status.name.toUpperCase()}", style: TextStyle(fontSize: 12, color: t.textSecondary)),
+                                    Text("${(resume.fileSize / 1024 / 1024).toStringAsFixed(1)} MB • Professional PDF • ${resume.status.name.toUpperCase()}", maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 12), color: t.textSecondary)),
                                   ],
                                 ),
                               ),

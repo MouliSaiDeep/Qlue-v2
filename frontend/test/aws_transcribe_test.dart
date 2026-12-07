@@ -772,4 +772,43 @@ void main() {
       expect(service.requiresRecoveryConfirmation, true);
     },
   );
+  testWidgets(
+    'post-answer transcript stall submits even when background noise resets quiet timer',
+    (tester) async {
+      await start();
+      final t = transports.single;
+      pcm.chunk(speech: true);
+      t.segment('a', 'my final answer');
+      pcm.chunk(sequence: 1, offset: 1280, speech: false);
+      // Crowd chatter triggers speech=true every 2 seconds without new ASR text.
+      await tester.pump(const Duration(seconds: 2));
+      pcm.chunk(sequence: 2, offset: 2560, speech: true);
+      pcm.chunk(sequence: 3, offset: 3840, speech: false);
+      await tester.pump(const Duration(seconds: 2));
+      pcm.chunk(sequence: 4, offset: 5120, speech: true);
+      pcm.chunk(sequence: 5, offset: 6400, speech: false);
+      await tester.pump(const Duration(seconds: 2));
+      pcm.chunk(sequence: 6, offset: 7680, speech: true);
+      pcm.chunk(sequence: 7, offset: 8960, speech: false);
+      await tester.pump(const Duration(seconds: 1));
+      expect(endpoints, 1);
+    },
+  );
+  testWidgets(
+    'fallback RMS noise floor ignores elevated ambient chatter when native VAD is absent',
+    (tester) async {
+      await start();
+      for (var i = 0; i < 20; i++) {
+        pcm.chunk(sequence: i, offset: i * 1280, rms: 0.025);
+      }
+      expect(service.heardSpeech, false);
+      await tester.pump(const Duration(seconds: 5));
+      expect(endpoints, 0);
+      pcm.chunk(sequence: 20, offset: 20 * 1280, rms: 0.12);
+      expect(service.heardSpeech, true);
+      pcm.chunk(sequence: 21, offset: 21 * 1280, rms: 0.025);
+      await tester.pump(const Duration(seconds: 4));
+      expect(endpoints, 1);
+    },
+  );
 }

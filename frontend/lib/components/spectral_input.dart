@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../core/theme.dart';
+import '../core/responsive.dart';
 import '../context/appearance_provider.dart';
 
 class SpectralInput extends StatelessWidget {
@@ -34,10 +35,19 @@ class SpectralInput extends StatelessWidget {
       liquid = a.isLiquid;
       reduceMotion = a.reduceMotion;
     } catch (_) {}
-    return liquid ? _buildLiquid(t, reduceMotion) : _buildClassic(t);
+    return liquid
+        ? _buildLiquid(context, t, reduceMotion)
+        : _buildClassic(context, t);
   }
 
-  Widget _buildLiquid(AppThemeColors t, bool reduceMotion) {
+  Widget _buildLiquid(
+    BuildContext context,
+    AppThemeColors t,
+    bool reduceMotion,
+  ) {
+    final fieldHeight = Responsive.dp(context, 52).clamp(46.0, 58.0);
+    final labelSize = Responsive.sp(context, 12);
+    final textSize = Responsive.sp(context, 14.5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -45,7 +55,7 @@ class SpectralInput extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: labelSize,
               fontWeight: FontWeight.w700,
               color: t.textSecondary,
               letterSpacing: 0.5,
@@ -59,7 +69,7 @@ class SpectralInput extends StatelessWidget {
           onChanged: onChanged,
           obscureText: obscureText,
           keyboardType: keyboardType,
-          height: 56,
+          height: fieldHeight,
           useOwnLayer: true,
           quality: reduceMotion ? lg.GlassQuality.minimal : lg.GlassQuality.standard,
           glowColor: t.primary,
@@ -68,10 +78,14 @@ class SpectralInput extends StatelessWidget {
               ? Icon(icon, size: 18, color: t.primary.withValues(alpha: 0.7))
               : null,
           suffixIcon: suffix,
-          textStyle: TextStyle(color: t.text, fontSize: 15, fontFamily: 'Montserrat'),
+          textStyle: TextStyle(
+            color: t.text,
+            fontSize: textSize,
+            fontFamily: 'Montserrat',
+          ),
           placeholderStyle: TextStyle(
             color: t.placeholder,
-            fontSize: 15,
+            fontSize: textSize,
             fontWeight: FontWeight.w400,
           ),
         ),
@@ -79,7 +93,10 @@ class SpectralInput extends StatelessWidget {
     );
   }
 
-  Widget _buildClassic(AppThemeColors t) {
+  Widget _buildClassic(BuildContext context, AppThemeColors t) {
+    final minHeight = Responsive.dp(context, 52).clamp(46.0, 58.0);
+    final labelSize = Responsive.sp(context, 12);
+    final textSize = Responsive.sp(context, 14.5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -87,7 +104,7 @@ class SpectralInput extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: labelSize,
               fontWeight: FontWeight.w700,
               color: t.textSecondary,
               letterSpacing: 0.5,
@@ -97,7 +114,7 @@ class SpectralInput extends StatelessWidget {
           const SizedBox(height: 8),
         ],
         Container(
-          height: 56,
+          constraints: BoxConstraints(minHeight: minHeight),
           decoration: BoxDecoration(
             color: t.bgSecondary.withValues(alpha: 0.35),
             borderRadius: BorderRadius.circular(16),
@@ -119,18 +136,22 @@ class SpectralInput extends StatelessWidget {
                   keyboardType: keyboardType,
                   style: TextStyle(
                     color: t.text,
-                    fontSize: 15,
+                    fontSize: textSize,
                     fontFamily: 'Montserrat',
                   ),
                   decoration: InputDecoration(
                     hintText: hint,
                     hintStyle: TextStyle(
                       color: t.placeholder,
-                      fontSize: 15,
+                      fontSize: textSize,
                       fontWeight: FontWeight.w400,
                     ),
                     border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 14,
+                    ),
                   ),
                 ),
               ),

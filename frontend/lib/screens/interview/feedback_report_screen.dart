@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import 'package:provider/provider.dart';
 import '../../context/auth_provider.dart';
 import '../../context/appearance_provider.dart';
+import '../../context/notification_inbox_provider.dart';
 import '../../components/semi_circle_gauge.dart';
 import '../../core/models/session_model.dart';
 import '../../core/models/feedback_report_model.dart';
@@ -52,6 +54,8 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
   bool _motionDisabled = false;
   String? _errorMessage;
   FeedbackReportModel? _report;
+  String? _feedbackAttempt;
+  bool _recordedView = false;
 
   Timer? _loadingTimer;
   int _loadingTextIndex = 0;
@@ -68,6 +72,7 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
     super.initState();
     if (widget.initialReport != null) {
       _report = widget.initialReport;
+      _feedbackAttempt = widget.session?.feedbackAttempt;
       _isLoading = false;
     } else if (widget.initialError != null) {
       _errorMessage = widget.initialError;
@@ -119,8 +124,9 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
         final data = rawData is String ? jsonDecode(rawData) : rawData;
 
         // The endpoint returns {session, feedback, transcript}
+        final sessionData = data['session'];
         var feedbackData = data['feedback'];
-        if (data['session']?['feedbackStatus'] == 'FAILED' ||
+        if (sessionData?['feedbackStatus'] == 'FAILED' ||
             feedbackData?['analysisStatus'] == 'UNAVAILABLE') {
           _loadingTimer?.cancel();
           setState(() {
@@ -130,8 +136,7 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
           });
           return;
         }
-        if (feedbackData == null &&
-            data['session']?['feedbackExpected'] == false) {
+        if (feedbackData == null && sessionData?['feedbackExpected'] == false) {
           if (!mounted) return;
           setState(() {
             _isLoading = false;
@@ -152,6 +157,9 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
 
           setState(() {
             _report = FeedbackReportModel.fromJson(feedbackData);
+            _feedbackAttempt = sessionData is Map<String, dynamic>
+                ? SessionModel.feedbackAttemptFromJson(sessionData)
+                : widget.session?.feedbackAttempt;
             _isLoading = false;
           });
         } else {
@@ -198,6 +206,29 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
         });
       }
     }
+  }
+
+  void _recordVisibleReport(BuildContext context) {
+    final report = _report;
+    if (report == null ||
+        _recordedView ||
+        _isLoading ||
+        _errorMessage != null) {
+      return;
+    }
+    final route = ModalRoute.of(context);
+    if (route?.isCurrent == false) return;
+
+    // Record the view after painting the report, including when an obscured
+    // report becomes visible again after finishing its background load.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _recordedView || route?.isCurrent == false) return;
+      _recordedView = true;
+      context.read<NotificationInboxProvider?>()?.markFeedbackViewed(
+        widget.session?.sessionId ?? widget.sessionId ?? report.sessionId,
+        feedbackAttempt: _feedbackAttempt,
+      );
+    });
   }
 
   Future<void> _exportPdf() async {
@@ -247,6 +278,7 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    _recordVisibleReport(context);
     // Force Dark Theme Colors for this screen
     final t = AppThemeColors.dark;
     final topPadding = MediaQuery.of(context).padding.top;
@@ -270,24 +302,27 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
                         padding: EdgeInsets.only(
                           top: topPadding + 20,
                           bottom: 60,
-                          left: 24,
-                          right: 24,
+                          left: Responsive.pagePadding(context),
+                          right: Responsive.pagePadding(context),
                         ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            _buildHeader(context, t),
-                            const SizedBox(height: 24),
-                            _buildScoreCard(t),
-                            const SizedBox(height: 24),
-                            _buildSpiderChartCard(t),
-                            const SizedBox(height: 32),
-                            _buildNavigationTabs(t),
-                            const SizedBox(height: 20),
-                            _buildContentArea(t),
-                            const SizedBox(height: 40),
-                            _buildTranscriptSection(t),
-                          ],
+                        child: ResponsiveCenter(
+                          maxWidth: 640,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildHeader(context, t),
+                              const SizedBox(height: 24),
+                              _buildScoreCard(t),
+                              const SizedBox(height: 24),
+                              _buildSpiderChartCard(t),
+                              const SizedBox(height: 32),
+                              _buildNavigationTabs(t),
+                              const SizedBox(height: 20),
+                              _buildContentArea(t),
+                              const SizedBox(height: 40),
+                              _buildTranscriptSection(t),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -403,8 +438,10 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
               ),
               Text(
                 widget.session?.topic ?? "Interview Feedback",
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 20,
+                  fontSize: Responsive.sp(context, 20),
                   color: t.text,
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.5,
@@ -877,8 +914,9 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
   }
 
   Widget _buildNavigationTabs(AppThemeColors t) {
-    // Keep large text readable on narrow phones.
-    if (MediaQuery.textScalerOf(context).scale(1) > 1.3) {
+    // Keep large text or compact phones readable without cramping tabs.
+    if (Responsive.isCompact(context) ||
+        MediaQuery.textScalerOf(context).scale(1) > 1.3) {
       return Wrap(
         spacing: 8,
         runSpacing: 8,

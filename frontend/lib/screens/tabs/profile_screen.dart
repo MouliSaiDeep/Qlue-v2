@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../context/auth_provider.dart';
 import '../../context/dashboard_provider.dart';
 import '../../context/resume_provider.dart';
@@ -1014,19 +1015,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildColumnStat(String val, String label, AppThemeColors t) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          val,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w900,
-            color: t.text,
-            letterSpacing: -0.5,
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            val,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
+              color: t.text,
+              letterSpacing: -0.5,
+            ),
           ),
         ),
         const SizedBox(height: 2),
         Text(
           label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w500,
@@ -1059,46 +1067,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final resumesCount = resumes.resumes.length;
     final avgScore = dashboard.summary.averageScore;
 
+    final hPad = Responsive.pagePadding(context);
+
     return SpectralBackground(
       child: Scaffold(
         backgroundColor: Colors.transparent,
         body: SingleChildScrollView(
           padding: EdgeInsets.only(bottom: bottomPadding + 100),
-          child: Column(
-            children: [
-              // HEADER ROW (Profile Title + Actions)
-              Padding(
-                padding: EdgeInsets.only(
-                  top: topPadding + 10,
-                  left: 24,
-                  right: 24,
-                  bottom: 20,
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _buildHeaderButton(
-                      FeatherIcons.chevronLeft,
-                      t,
-                      () => context.pop(),
-                    ),
-                    Text(
-                      "Profile",
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w900,
-                        color: t.text,
-                        letterSpacing: -0.5,
+          child: ResponsiveCenter(
+            maxWidth: 600,
+            child: Column(
+              children: [
+                // HEADER ROW (Profile Title + Actions)
+                Padding(
+                  padding: EdgeInsets.only(
+                    top: topPadding + 10,
+                    left: hPad,
+                    right: hPad,
+                    bottom: 20,
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      _buildHeaderButton(
+                        FeatherIcons.chevronLeft,
+                        t,
+                        () => context.pop(),
                       ),
-                    ),
-                    const SizedBox(width: 44), // Spacer to keep title centered
-                  ],
+                      Expanded(
+                        child: Text(
+                          "Profile",
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(context, 20),
+                            fontWeight: FontWeight.w900,
+                            color: t.text,
+                            letterSpacing: -0.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 44), // Spacer to keep title centered
+                    ],
+                  ),
                 ),
-              ),
 
-              // INFO SECTION (Avatar Left, Info Right)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                // INFO SECTION (Avatar Left, Info Right)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: hPad),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -1207,24 +1224,37 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               // STATS ROW (Cinematic Glow)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+                padding: EdgeInsets.symmetric(horizontal: hPad),
                 child: GlassCard(
                   borderRadius: 24,
-                  padding: const EdgeInsets.symmetric(vertical: 24),
+                  padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 8),
                   hasMetallicBorder: true,
                   glowColor: t.primary,
                   glowRadius: 25,
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
-                      _buildColumnStat(sessionsCount.toString(), "Sessions", t),
+                      Expanded(
+                        child: _buildColumnStat(
+                          sessionsCount.toString(),
+                          "Sessions",
+                          t,
+                        ),
+                      ),
                       _buildDivider(t),
-                      _buildColumnStat(resumesCount.toString(), "Resumes", t),
+                      Expanded(
+                        child: _buildColumnStat(
+                          resumesCount.toString(),
+                          "Resumes",
+                          t,
+                        ),
+                      ),
                       _buildDivider(t),
-                      _buildColumnStat(
-                        avgScore > 0 ? "$avgScore%" : "—",
-                        "Avg Score",
-                        t,
+                      Expanded(
+                        child: _buildColumnStat(
+                          avgScore > 0 ? "$avgScore%" : "—",
+                          "Avg Score",
+                          t,
+                        ),
                       ),
                     ],
                   ),
@@ -1407,7 +1437,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
               // Logout
               Padding(
-                padding: const EdgeInsets.all(24.0),
+                padding: EdgeInsets.all(hPad),
                 child: GlassCard(
                   tintColor: t.error,
                   padding: EdgeInsets.zero,
@@ -1418,20 +1448,27 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: _handleLogout,
                       borderRadius: BorderRadius.circular(20),
                       child: Container(
-                        height: 56,
+                        constraints: BoxConstraints(
+                          minHeight: Responsive.dp(context, 54).clamp(48.0, 58.0),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         alignment: Alignment.center,
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(FeatherIcons.logOut, size: 18, color: t.error),
                             const SizedBox(width: 12),
-                            Text(
-                              "Sign Out",
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w900,
-                                color: t.error,
-                                letterSpacing: 0.5,
+                            Flexible(
+                              child: Text(
+                                "Sign Out",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: Responsive.sp(context, 16),
+                                  fontWeight: FontWeight.w900,
+                                  color: t.error,
+                                  letterSpacing: 0.5,
+                                ),
                               ),
                             ),
                           ],
@@ -1441,7 +1478,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
               ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

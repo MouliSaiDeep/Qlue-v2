@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../context/appearance_provider.dart';
 
 class InputField extends StatefulWidget {
@@ -71,6 +72,9 @@ class _InputFieldState extends State<InputField> {
   }
 
   Widget _buildClassic(AppThemeColors t) {
+    final minHeight = Responsive.dp(context, 48).clamp(44.0, 56.0);
+    final labelSize = Responsive.sp(context, 12);
+    final textSize = Responsive.sp(context, 15);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -80,12 +84,12 @@ class _InputFieldState extends State<InputField> {
                 fontWeight: FontWeight.w600,
                 color: t.textSecondary,
                 letterSpacing: 0.3,
-                fontSize: 12,
+                fontSize: labelSize,
               ),
         ),
         const SizedBox(height: 8),
         Container(
-          height: 52,
+          constraints: BoxConstraints(minHeight: minHeight),
           decoration: BoxDecoration(
             color: widget.bgColor ?? (_focused ? t.inputFocusBg : t.inputBg),
             borderRadius: BorderRadius.circular(widget.borderRadius),
@@ -110,12 +114,12 @@ class _InputFieldState extends State<InputField> {
                   obscureText: widget.secure,
                   keyboardType: widget.keyboard,
                   textCapitalization: widget.capitalize,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: t.text),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: textSize, color: t.text),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: widget.placeholder,
-                    hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 15, color: t.placeholder),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                    hintStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: textSize, color: t.placeholder),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     isDense: true,
                   ),
                 ),
@@ -129,11 +133,14 @@ class _InputFieldState extends State<InputField> {
   }
 
   Widget _buildLiquid(AppThemeColors t, bool reduceMotion) {
+    final fieldHeight = Responsive.dp(context, 48).clamp(44.0, 56.0);
+    final labelSize = Responsive.sp(context, 12);
+    final textSize = Responsive.sp(context, 15);
     final labelStyle = Theme.of(context).textTheme.bodySmall?.copyWith(
           fontWeight: FontWeight.w600,
           color: t.textSecondary,
           letterSpacing: 0.3,
-          fontSize: 12,
+          fontSize: labelSize,
         );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +153,7 @@ class _InputFieldState extends State<InputField> {
           onChanged: widget.onChangeText,
           obscureText: widget.secure,
           keyboardType: widget.keyboard,
-          height: 52,
+          height: fieldHeight,
           useOwnLayer: true,
           quality: reduceMotion ? lg.GlassQuality.minimal : lg.GlassQuality.standard,
           glowColor: t.primary,
@@ -155,8 +162,8 @@ class _InputFieldState extends State<InputField> {
               ? Icon(widget.icon, size: 17, color: t.iconDefault)
               : null,
           suffixIcon: widget.right,
-          textStyle: TextStyle(fontSize: 15, color: t.text),
-          placeholderStyle: TextStyle(fontSize: 15, color: t.placeholder),
+          textStyle: TextStyle(fontSize: textSize, color: t.text),
+          placeholderStyle: TextStyle(fontSize: textSize, color: t.placeholder),
         ),
       ],
     );

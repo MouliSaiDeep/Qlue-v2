@@ -100,7 +100,11 @@ class AwsTranscribeSttService extends SttService {
   AwsAudioTransport? _transport;
   StreamSubscription<Map<String, dynamic>>? _pcmEvents, _networkEvents;
   Completer<void>? _flush, _stopped;
-  Timer? _quiet;
+  Timer? _quiet, _stall;
+  String _lastTranscriptText = '';
+  double _fallbackNoiseFloor = 0.0;
+  bool _fallbackNoiseSeeded = false;
+  Duration get _stallTimeout => pause + const Duration(seconds: 3);
   Function(String)? _partial, _final, _status;
   Function(SpeechRecognitionError)? _error;
   void Function(bool)? _activity;
@@ -375,6 +379,8 @@ class AwsTranscribeSttService extends SttService {
     _audioReady = false;
     _failed = false;
     _closing = false;
+    _fallbackNoiseFloor = 0.0;
+    _fallbackNoiseSeeded = false;
     _stopped = Completer<void>();
     final transport = _transport = _transportFactory();
     _networkEvents = transport.events.listen(
@@ -450,7 +456,7 @@ class AwsTranscribeSttService extends SttService {
       _status?.call('recordingClipped');
     }
     // Activity controls the hands-free pause timer; every sample is sent.
-    final speech = e['speech'] as bool? ?? rms >= 0.012;
+    final speech = e['speech'] as bool? ?? _fallbackSpeech(rms);
     if (speech) {
       _heard = true;
       _activity?.call(true);
@@ -464,12 +470,51 @@ class AwsTranscribeSttService extends SttService {
         !requiresRecoveryConfirmation &&
         _quiet == null) {
       _quiet = Timer(_heard ? pause : const Duration(seconds: 15), () {
-        _quiet = null;
+        _cancelTimers();
         if (isListening && !requiresRecoveryConfirmation) _endpoint?.call();
       });
     } else if (speech) {
       _quiet = null;
     }
+  }
+
+  bool _fallbackSpeech(double rms) {
+    if (!_fallbackNoiseSeeded) {
+      _fallbackNoiseFloor = min(rms, 0.015).clamp(0.002, 0.06);
+      _fallbackNoiseSeeded = true;
+    } else if (rms < _fallbackNoiseFloor) {
+      _fallbackNoiseFloor = _fallbackNoiseFloor * 0.80 + rms * 0.20;
+    } else if (rms <= _fallbackNoiseFloor * 2.0) {
+      _fallbackNoiseFloor = min(0.06, _fallbackNoiseFloor * 0.94 + rms * 0.06);
+    }
+    final threshold = max(0.02, _fallbackNoiseFloor * 2.2);
+    return rms >= threshold;
+  }
+
+  void _cancelTimers() {
+    _quiet?.cancel();
+    _quiet = null;
+    _stall?.cancel();
+    _stall = null;
+  }
+
+  void _armStall() {
+    _stall?.cancel();
+    _stall = null;
+    if (!automaticCompletion ||
+        _closing ||
+        !isListening ||
+        requiresRecoveryConfirmation ||
+        _lastTranscriptText.isEmpty) {
+      return;
+    }
+    _stall = Timer(_stallTimeout, () {
+      _stall = null;
+      if (isListening && !requiresRecoveryConfirmation && !_closing) {
+        _cancelTimers();
+        _endpoint?.call();
+      }
+    });
   }
 
   void _network(Map<String, dynamic> e) {
@@ -505,6 +550,15 @@ class AwsTranscribeSttService extends SttService {
           }
           _final?.call(_display);
         }
+        final display = _display.trim();
+        if (display.isNotEmpty && display != _lastTranscriptText) {
+          _lastTranscriptText = display;
+          _armStall();
+        } else if (!requiresRecoveryConfirmation &&
+            _stall == null &&
+            _lastTranscriptText.isNotEmpty) {
+          _armStall();
+        }
       } else if (e['type'] == 'complete') {
         if (e['streamId'] != _current?.streamId || e['epoch'] != _epoch) return;
         if (_current!.provisional.isNotEmpty ||
@@ -533,8 +587,7 @@ class AwsTranscribeSttService extends SttService {
     _interruptedAtMs ??= _clock.elapsedMicroseconds / 1000;
     _recovery = true;
     _confirmed = false;
-    _quiet?.cancel();
-    _quiet = null;
+    _cancelTimers();
     if (_closing && _flush?.isCompleted == false) {
       _flush!.completeError(StateError(reason));
     } else if (_listening) {
@@ -553,8 +606,7 @@ class AwsTranscribeSttService extends SttService {
       throw StateError('speech_recovery_confirmation_required');
     }
     _closing = true;
-    _quiet?.cancel();
-    _quiet = null;
+    _cancelTimers();
     _flush = Completer<void>();
     _flush!.future.ignore();
     final owner = _owner, epoch = _epoch;
@@ -588,8 +640,7 @@ class AwsTranscribeSttService extends SttService {
     final transport = _transport, subscription = _networkEvents, epoch = _epoch;
     _transport = null;
     _networkEvents = null;
-    _quiet?.cancel();
-    _quiet = null;
+    _cancelTimers();
     if (_listening && !_closing) {
       _recovery = true;
       _confirmed = false;
@@ -625,6 +676,9 @@ class AwsTranscribeSttService extends SttService {
     _heard = false;
     _recovery = false;
     _confirmed = false;
+    _lastTranscriptText = '';
+    _fallbackNoiseFloor = 0.0;
+    _fallbackNoiseSeeded = false;
     _identity = null;
     _capturedSamples = 0;
     _clippedSamples = 0;

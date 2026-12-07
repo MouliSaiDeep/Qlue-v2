@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../core/theme.dart';
+import '../core/responsive.dart';
 import '../context/appearance_provider.dart';
 
 /// App-wide interactive controls with a dual Liquid/Classic path, mirroring
@@ -76,15 +77,20 @@ class AppButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppThemeColors.of(context);
     final a = _readAppearance(context);
+    final scaledHeight = Responsive.dp(context, height).clamp(32.0, height + 6);
     if (expand) {
       return LayoutBuilder(
         builder: (ctx, c) {
           final w = c.maxWidth.isFinite ? c.maxWidth : width;
-          return a.liquid ? _buildLiquid(t, a, w) : _buildClassic(t, w);
+          return a.liquid
+              ? _buildLiquid(ctx, t, a, w, scaledHeight)
+              : _buildClassic(ctx, t, w, scaledHeight);
         },
       );
     }
-    return a.liquid ? _buildLiquid(t, a, width) : _buildClassic(t, width);
+    return a.liquid
+        ? _buildLiquid(context, t, a, width, scaledHeight)
+        : _buildClassic(context, t, width, scaledHeight);
   }
 
   Color _accent(AppThemeColors t) {
@@ -98,38 +104,52 @@ class AppButton extends StatelessWidget {
     }
   }
 
-  Widget _content(AppThemeColors t) {
+  Widget _content(BuildContext context, AppThemeColors t) {
     if (child != null) return child!;
     final Color fg = style == AppButtonStyle.secondary ? t.text : Colors.white;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[
-          Icon(icon, size: 18, color: fg),
-          const SizedBox(width: 8),
-        ],
-        Text(
-          label!,
-          style: TextStyle(
-            color: fg,
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            letterSpacing: 0.3,
-            fontFamily: 'Montserrat',
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: Responsive.dp(context, 14)),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: Responsive.dp(context, 18), color: fg),
+            const SizedBox(width: 8),
+          ],
+          Flexible(
+            child: Text(
+              label!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              softWrap: false,
+              style: TextStyle(
+                color: fg,
+                fontSize: Responsive.sp(context, 15),
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.3,
+                fontFamily: 'Montserrat',
+              ),
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  Widget _buildLiquid(AppThemeColors t, _Appearance a, double? w) {
+  Widget _buildLiquid(
+    BuildContext context,
+    AppThemeColors t,
+    _Appearance a,
+    double? w,
+    double effectiveHeight,
+  ) {
     final accent = _accent(t);
     return lg.GlassButton.custom(
       onTap: onTap ?? () {},
       enabled: _enabled,
       width: w,
-      height: height,
+      height: effectiveHeight,
       useOwnLayer: true,
       quality: _quality(a.reduceMotion),
       style: style == AppButtonStyle.primary
@@ -147,11 +167,16 @@ class AppButton extends StatelessWidget {
         lightIntensity: 0.4,
         saturation: 1.1,
       ),
-      child: Opacity(opacity: _enabled ? 1 : 0.6, child: _content(t)),
+      child: Opacity(opacity: _enabled ? 1 : 0.6, child: _content(context, t)),
     );
   }
 
-  Widget _buildClassic(AppThemeColors t, double? w) {
+  Widget _buildClassic(
+    BuildContext context,
+    AppThemeColors t,
+    double? w,
+    double effectiveHeight,
+  ) {
     final bool filled = style != AppButtonStyle.secondary;
     final accent = _accent(t);
     // Explicit gradient wins; an explicit solid `color` suppresses the default
@@ -172,7 +197,8 @@ class AppButton extends StatelessWidget {
         opacity: _enabled ? 1 : 0.6,
         child: Container(
           width: w,
-          height: height,
+          constraints: BoxConstraints(minHeight: effectiveHeight),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           decoration: BoxDecoration(
             gradient: grad != null ? LinearGradient(colors: grad) : null,
             color: grad == null
@@ -193,7 +219,7 @@ class AppButton extends StatelessWidget {
                   ]
                 : null,
           ),
-          child: Center(child: _content(t)),
+          child: Center(child: _content(context, t)),
         ),
       ),
     );
@@ -301,10 +327,10 @@ class AppChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = AppThemeColors.of(context);
     final a = _readAppearance(context);
-    return a.liquid ? _buildLiquid(t, a) : _buildClassic(t);
+    return a.liquid ? _buildLiquid(context, t, a) : _buildClassic(context, t);
   }
 
-  Widget _buildLiquid(AppThemeColors t, _Appearance a) {
+  Widget _buildLiquid(BuildContext context, AppThemeColors t, _Appearance a) {
     final accent = selectedColor ?? t.primary;
     return lg.GlassChip(
       label: label,
@@ -318,20 +344,23 @@ class AppChip extends StatelessWidget {
           : null,
       labelStyle: TextStyle(
         color: selected ? t.text : t.textSecondary,
-        fontSize: 13,
+        fontSize: Responsive.sp(context, 13),
         fontWeight: FontWeight.w600,
         fontFamily: 'Montserrat',
       ),
     );
   }
 
-  Widget _buildClassic(AppThemeColors t) {
+  Widget _buildClassic(BuildContext context, AppThemeColors t) {
     final accent = selectedColor ?? t.primary;
     return GestureDetector(
       onTap: onTap,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        padding: EdgeInsets.symmetric(
+          horizontal: Responsive.dp(context, 14),
+          vertical: 8,
+        ),
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: 0.15)
@@ -346,13 +375,17 @@ class AppChip extends StatelessWidget {
               Icon(icon, size: 16, color: selected ? accent : t.textSecondary),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? t.text : t.textSecondary,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                fontFamily: 'Montserrat',
+            Flexible(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: selected ? t.text : t.textSecondary,
+                  fontSize: Responsive.sp(context, 13),
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'Montserrat',
+                ),
               ),
             ),
           ],

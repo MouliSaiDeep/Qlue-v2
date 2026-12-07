@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:feather_icons/feather_icons.dart';
 import '../core/theme.dart';
+import '../core/responsive.dart';
 import '../core/models/resume_model.dart';
 import '../screens/interview/interview_session_screen.dart';
 
@@ -61,15 +62,20 @@ class _ResumeCardState extends State<ResumeCard> with SingleTickerProviderStateM
               decoration: BoxDecoration(gradient: LinearGradient(colors: [headerColor, headerColor.withValues(alpha: 0.73)])),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Row(children: [
-                  const Icon(FeatherIcons.fileText, size: 18, color: Colors.white),
-                  const SizedBox(width: 10),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(format, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white)),
-                    const SizedBox(height: 1),
-                    Text(sizeStr, style: TextStyle(fontSize: 11, color: Colors.white.withValues(alpha: 0.7))),
+                Expanded(
+                  child: Row(children: [
+                    const Icon(FeatherIcons.fileText, size: 18, color: Colors.white),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(format, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 13), fontWeight: FontWeight.bold, color: Colors.white)),
+                        const SizedBox(height: 1),
+                        Text(sizeStr, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 11), color: Colors.white.withValues(alpha: 0.7))),
+                      ]),
+                    ),
                   ]),
-                ]),
+                ),
+                const SizedBox(width: 8),
                 if (isParsed) Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(20)),
@@ -120,7 +126,10 @@ class _ResumeCardState extends State<ResumeCard> with SingleTickerProviderStateM
                 if (isParsed) Expanded(
                   child: Material(color: t.moduleResume, borderRadius: BorderRadius.circular(11), child: InkWell(
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => const InterviewSessionScreen())), borderRadius: BorderRadius.circular(11),
-                    child: const SizedBox(height: 38, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(FeatherIcons.mic, size: 14, color: Colors.white), SizedBox(width: 7), Text("Start Interview", style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.white))])),
+                    child: SizedBox(height: 38, child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(FeatherIcons.mic, size: 14, color: Colors.white), const SizedBox(width: 7), Flexible(child: Text("Start Interview", maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Responsive.sp(context, 13), fontWeight: FontWeight.bold, color: Colors.white)))]),
+                    )),
                   )),
                 ) else const Spacer(),
                 const SizedBox(width: 10),

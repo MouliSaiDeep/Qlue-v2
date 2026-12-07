@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:go_router/go_router.dart';
 import '../../context/auth_provider.dart';
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../components/glass_card.dart';
 import '../../components/glass_controls.dart';
 import '../../components/spectral_background.dart';
@@ -77,10 +78,12 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
         body: SafeArea(
           child: Center(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: GlassCard(
-                borderRadius: 28,
-                padding: const EdgeInsets.all(24),
+              padding: EdgeInsets.all(Responsive.pagePadding(context)),
+              child: ResponsiveCenter(
+                maxWidth: 480,
+                child: GlassCard(
+                  borderRadius: 28,
+                  padding: EdgeInsets.all(Responsive.dp(context, 22)),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -126,8 +129,8 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: theme.text,
-                        fontSize: 28,
-                        letterSpacing: 10,
+                        fontSize: Responsive.sp(context, 26),
+                        letterSpacing: Responsive.isCompact(context) ? 6 : 10,
                       ),
                       decoration: InputDecoration(
                         labelText: 'Verification code',
@@ -188,6 +191,7 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
                     ),
                   ],
                 ),
+              ),
               ),
             ),
           ),

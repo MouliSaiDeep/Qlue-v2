@@ -4,6 +4,7 @@ import 'package:feather_icons/feather_icons.dart';
 import 'package:go_router/go_router.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import '../../core/theme.dart';
+import '../../core/responsive.dart';
 import '../../core/models/resume_model.dart';
 import '../../context/resume_provider.dart';
 import '../../components/glass_card.dart';
@@ -57,41 +58,51 @@ class _AIModulesScreenState extends State<AIModulesScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (ctx) {
-        return GlassCard(
-          margin: const EdgeInsets.only(top: 100),
-          padding: const EdgeInsets.all(24),
-          borderRadius: 32,
-          hasMetallicBorder: true,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: t.border.withValues(alpha: 0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        final mq = MediaQuery.of(ctx);
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: mq.viewInsets.bottom),
+            child: GlassCard(
+              margin: const EdgeInsets.only(top: 80),
+              padding: EdgeInsets.all(Responsive.pagePadding(ctx)),
+              borderRadius: 32,
+              hasMetallicBorder: true,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    "Select Resume",
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: t.text,
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: t.border.withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  AppIconButton(
-                    icon: FeatherIcons.x,
-                    onTap: () => Navigator.pop(ctx),
-                    color: t.textSecondary,
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          "Select Resume",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(ctx, 20),
+                            fontWeight: FontWeight.bold,
+                            color: t.text,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      AppIconButton(
+                        icon: FeatherIcons.x,
+                        onTap: () => Navigator.pop(ctx),
+                        color: t.textSecondary,
+                      ),
+                    ],
                   ),
-                ],
-              ),
               const SizedBox(height: 16),
               Flexible(
                 child: Consumer<ResumeProvider>(
@@ -158,6 +169,8 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                 ),
               ),
             ],
+              ),
+            ),
           ),
         );
       },
@@ -168,6 +181,7 @@ class _AIModulesScreenState extends State<AIModulesScreen>
   Widget build(BuildContext context) {
     final t = AppThemeColors.of(context);
     final topPadding = MediaQuery.of(context).padding.top;
+    final hPad = Responsive.pagePadding(context);
 
     final auth = Provider.of<AuthProvider>(context);
 
@@ -181,8 +195,8 @@ class _AIModulesScreenState extends State<AIModulesScreen>
             Padding(
               padding: EdgeInsets.only(
                 top: topPadding + 16,
-                left: 24,
-                right: 24,
+                left: hPad,
+                right: hPad,
                 bottom: 20,
               ),
               child: Row(
@@ -199,15 +213,17 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                       ),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  SizedBox(width: Responsive.dp(context, 14)),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           "Practice",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 20,
+                            fontSize: Responsive.sp(context, 20),
                             fontWeight: FontWeight.w900,
                             color: t.text,
                             letterSpacing: -0.5,
@@ -215,8 +231,10 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                         ),
                         Text(
                           "AI Learning Modules",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: Responsive.sp(context, 11),
                             color: t.textSecondary,
                             fontWeight: FontWeight.w600,
                           ),
@@ -224,32 +242,42 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                       ],
                     ),
                   ),
-                  AppButton(
-                    onTap: () => context.push('/resume/upload'),
-                    expand: false,
-                    height: 32,
-                    borderRadius: 10,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            FeatherIcons.fileText,
-                            size: 13,
-                            color: Colors.white,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            "Upload Resume",
-                            style: TextStyle(
+                  const SizedBox(width: 8),
+                  Flexible(
+                    flex: 0,
+                    child: AppButton(
+                      onTap: () => context.push('/resume/upload'),
+                      expand: false,
+                      height: 34,
+                      borderRadius: 10,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: Responsive.dp(context, 10),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              FeatherIcons.fileText,
+                              size: 13,
                               color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                              fontFamily: 'Montserrat',
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 6),
+                            Text(
+                              Responsive.isCompact(context)
+                                  ? "Resume"
+                                  : "Upload Resume",
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.bold,
+                                fontSize: Responsive.sp(context, 12),
+                                fontFamily: 'Montserrat',
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -262,7 +290,7 @@ class _AIModulesScreenState extends State<AIModulesScreen>
             // track with a jelly indicator, so it sits directly in the column
             // (no GlassCard wrapper, which would be glass-on-glass).
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 24),
+              padding: EdgeInsets.symmetric(horizontal: hPad),
               child: lg.GlassTabBar.inline(
                 tabs: const [
                   lg.GlassTab(label: "AI Interview"),
@@ -301,10 +329,11 @@ class _AIModulesScreenState extends State<AIModulesScreen>
   }
 
   Widget _buildInterviewList(AppThemeColors t) {
+    final hPad = Responsive.pagePadding(context);
     return ListView(
       // Bottom inset clears the floating nav bar so the last module's
       // Start Practice button is always tappable.
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 140),
+      padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 140),
       children: [
         _buildModuleCard(
           t,
@@ -355,8 +384,9 @@ class _AIModulesScreenState extends State<AIModulesScreen>
   }
 
   Widget _buildTutorList(AppThemeColors t) {
+    final hPad = Responsive.pagePadding(context);
     return ListView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.fromLTRB(hPad, 24, hPad, 140),
       children: [
         _buildModuleCard(
           t,
@@ -366,21 +396,28 @@ class _AIModulesScreenState extends State<AIModulesScreen>
           "Website",
           "assets/images/website.png",
           featureWidget: Container(
-            height: 52,
-            margin: const EdgeInsets.only(top: 12),
+            constraints: const BoxConstraints(minHeight: 46),
+            margin: const EdgeInsets.only(top: 8),
             child: TextField(
               controller: _urlController,
-              style: TextStyle(color: t.text, fontSize: 13),
+              style: TextStyle(color: t.text, fontSize: Responsive.sp(context, 13)),
               decoration: InputDecoration(
                 hintText: "https://example.com/topic",
-                hintStyle: TextStyle(color: t.textTertiary, fontSize: 13),
+                hintStyle: TextStyle(
+                  color: t.textTertiary,
+                  fontSize: Responsive.sp(context, 13),
+                ),
                 filled: true,
                 fillColor: t.bgSecondary.withValues(alpha: 0.4),
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide.none,
                 ),
-                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
                 prefixIcon: Icon(FeatherIcons.link, size: 14, color: t.primary),
               ),
             ),
@@ -476,159 +513,171 @@ class _AIModulesScreenState extends State<AIModulesScreen>
         glowColor = t.primary;
     }
 
-    return GlassCard(
-      hasMetallicBorder: true,
-      glowColor: glowColor,
-      glowRadius: 50,
-      padding: const EdgeInsets.all(24),
-      margin: const EdgeInsets.only(bottom: 20),
-      child: SizedBox(
-        height: height,
-        child: Row(
-          children: [
-            Expanded(
-              flex: 4,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment:
-                    MainAxisAlignment.spaceBetween, // Push button to bottom
+    return ResponsiveCenter(
+      maxWidth: 580,
+      child: GlassCard(
+        hasMetallicBorder: true,
+        glowColor: glowColor,
+        glowRadius: 50,
+        padding: EdgeInsets.all(Responsive.dp(context, 20)),
+        margin: const EdgeInsets.only(bottom: 20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: Responsive.dp(context, height).clamp(180.0, 240.0),
+          ),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 260;
+              final imageWidth = (constraints.maxWidth * 0.28).clamp(72.0, 130.0);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: TextStyle(
-                          fontSize: 26,
-                          fontWeight: FontWeight.bold,
-                          color: t.text,
-                          letterSpacing: -0.8,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        desc,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: t.textSecondary,
-                          height: 1.4,
-                        ),
-                      ),
-                    ],
-                  ),
-
-                  // FEATURE AREA (CHIP STYLE, NO UNDERLINE)
-                  if (featureWidget != null)
-                    featureWidget
-                  else
-                    GestureDetector(
-                      onTap: onFeatureTap,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: t.bgSecondary.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.2),
-                            width: 1,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(context, 24),
+                            fontWeight: FontWeight.bold,
+                            color: t.text,
+                            letterSpacing: -0.8,
                           ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.2),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ShaderMask(
-                              shaderCallback: (bounds) => LinearGradient(
-                                colors: t.chromeGradient,
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ).createShader(bounds),
-                              child: Icon(
-                                onFeatureTap != null
-                                    ? FeatherIcons.fileText
-                                    : FeatherIcons.info,
-                                size: 16,
-                                color: Colors.white,
+                        const SizedBox(height: 6),
+                        Text(
+                          desc,
+                          style: TextStyle(
+                            fontSize: Responsive.sp(context, 13),
+                            color: t.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        if (featureWidget != null)
+                          featureWidget
+                        else
+                          GestureDetector(
+                            onTap: onFeatureTap,
+                            child: Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: Responsive.dp(context, 12),
+                                vertical: 9,
                               ),
-                            ),
-                            const SizedBox(width: 10),
-                            Flexible(
-                              child: Text(
-                                featureText,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: t.text,
+                              decoration: BoxDecoration(
+                                color: t.bgSecondary.withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                  width: 1,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.2),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ShaderMask(
+                                    shaderCallback: (bounds) => LinearGradient(
+                                      colors: t.chromeGradient,
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ).createShader(bounds),
+                                    child: Icon(
+                                      onFeatureTap != null
+                                          ? FeatherIcons.fileText
+                                          : FeatherIcons.info,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      featureText,
+                                      style: TextStyle(
+                                        fontSize: Responsive.sp(context, 12),
+                                        fontWeight: FontWeight.bold,
+                                        color: t.text,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                          ],
+                          ),
+                        const SizedBox(height: 14),
+                        AppButton(
+                          onTap: onStartTap,
+                          expand: false,
+                          height: 46,
+                          borderRadius: 14,
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: Responsive.dp(context, 18),
+                            ),
+                            child: isLoading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Text(
+                                    "Start Practice",
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: Responsive.sp(context, 14.5),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: imageWidth,
+                      height: imageWidth * 1.2,
+                      child: Hero(
+                        tag: "knight_$title",
+                        child: Image.asset(
+                          imagePath,
+                          cacheWidth:
+                              (imageWidth * MediaQuery.devicePixelRatioOf(context))
+                                  .ceil(),
+                          fit: BoxFit.contain,
+                          alignment: Alignment.centerRight,
+                          errorBuilder: (context, error, stackTrace) => Icon(
+                            FeatherIcons.image,
+                            size: imageWidth * 0.7,
+                            color: t.border.withValues(alpha: 0.3),
+                          ),
                         ),
                       ),
                     ),
-
-                  // METALLIC START BUTTON
-                  AppButton(
-                    onTap: onStartTap,
-                    expand: false,
-                    height: 48,
-                    borderRadius: 14,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: isLoading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text(
-                              "Start Practice",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                              ),
-                            ),
-                    ),
-                  ),
+                  ],
                 ],
-              ),
-            ),
-            // IMAGE
-            Expanded(
-              flex: 3,
-              child: Hero(
-                tag: "knight_$title",
-                child: Image.asset(
-                  imagePath,
-                  height: 250,
-                  width: 140,
-                  cacheWidth: (140 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-                  fit: BoxFit.contain,
-                  alignment: Alignment.centerRight,
-                  errorBuilder: (context, error, stackTrace) => Icon(
-                    FeatherIcons.image,
-                    size: 100,
-                    color: t.border.withValues(alpha: 0.3),
-                  ),
-                ),
-              ),
-            ),
-          ],
+              );
+            },
+          ),
         ),
       ),
     );
