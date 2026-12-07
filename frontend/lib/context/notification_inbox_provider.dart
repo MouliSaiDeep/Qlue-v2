@@ -16,14 +16,15 @@ sealed class InboxNotification {
 }
 
 class FeedbackNotification extends InboxNotification {
-  const FeedbackNotification(this.session, this.status);
+  const FeedbackNotification(this.session);
 
   final SessionModel session;
-  final SessionFeedbackStatus status;
+
+  static String _idFor(String sessionId, String? attempt) =>
+      'feedback:$sessionId:${attempt ?? ''}:ready';
 
   @override
-  String get id =>
-      'feedback:${session.sessionId}:${session.feedbackAttempt ?? ''}:${status.name}';
+  String get id => _idFor(session.sessionId, session.feedbackAttempt);
 
   @override
   DateTime get date => session.feedbackActivityAt ?? session.startedAt;
@@ -81,16 +82,23 @@ class NotificationInboxProvider extends ChangeNotifier {
   List<InboxNotification> get items => _items;
   bool get hasUnread => _items.any(isUnread);
   bool get isLoading => _loading;
-  bool get hasLoadedFeedback => _page != null;
+  bool get hasLoadedFeedback => _page != null && _readLoaded;
   bool get canLoadOlder => _page?.nextCursor != null;
   String? get error => _error;
 
   bool isUnread(InboxNotification item) =>
       _readLoaded && !_readIds.contains(item.id);
 
-  void markRead(InboxNotification item) {
-    if (!_readIds.add(item.id)) return;
-    notifyListeners();
+  void markUpdateRead(AppUpdateNotification item) => _markRead(item.id);
+
+  void markFeedbackViewed(String sessionId, {String? feedbackAttempt}) {
+    if (sessionId.isEmpty) return;
+    _markRead(FeedbackNotification._idFor(sessionId, feedbackAttempt));
+  }
+
+  void _markRead(String id) {
+    if (_disposed || !_readIds.add(id)) return;
+    _rebuildItems();
     final key = _readKey;
     if (key == null) return;
     _pendingSave = _pendingSave
@@ -117,7 +125,7 @@ class NotificationInboxProvider extends ChangeNotifier {
       // The inbox remains usable if device storage is unavailable.
     }
     _readLoaded = true;
-    if (!_disposed && _items.isNotEmpty && _readKey != null) notifyListeners();
+    if (!_disposed) _rebuildItems();
     return prefs;
   }
 
@@ -187,9 +195,16 @@ class NotificationInboxProvider extends ChangeNotifier {
     final update = _updateService?.availableUpdate.value;
     final items = <InboxNotification>[
       if (update != null) AppUpdateNotification(update),
-      for (final session in _sessions.values)
-        if (session.feedbackStatus case final status?)
-          FeedbackNotification(session, status),
+      if (_readLoaded)
+        for (final session in _sessions.values)
+          if (session.feedbackStatus == SessionFeedbackStatus.ready &&
+              !_readIds.contains(
+                FeedbackNotification._idFor(
+                  session.sessionId,
+                  session.feedbackAttempt,
+                ),
+              ))
+            FeedbackNotification(session),
     ];
     items.sort((a, b) {
       final dateOrder = (b.date?.millisecondsSinceEpoch ?? 0).compareTo(

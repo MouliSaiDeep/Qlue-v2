@@ -11,7 +11,6 @@ import '../components/data_loading.dart';
 import '../components/glass_card.dart';
 import '../components/spectral_background.dart';
 import '../context/notification_inbox_provider.dart';
-import '../core/models/session_model.dart';
 import '../core/theme.dart';
 import '../core/update_service.dart';
 
@@ -48,7 +47,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     InboxNotification item,
     NotificationInboxProvider inbox,
   ) async {
-    inbox.markRead(item);
     switch (item) {
       case FeedbackNotification(:final session):
         await context.push(
@@ -57,6 +55,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         );
         if (mounted) _refresh();
       case AppUpdateNotification(:final update):
+        inbox.markUpdateRead(item);
         final confirmed = await showUpdateDetails(context, update);
         if (!mounted || !confirmed || _installing) return;
         setState(() => _installing = true);
@@ -156,7 +155,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Feedback activity and app updates will appear here.',
+                          'New feedback reports and app updates will appear here.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: colors.textSecondary),
                         ),
@@ -190,21 +189,11 @@ class _NotificationTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = AppThemeColors.of(context);
     final (title, detail, icon) = switch (item) {
-      FeedbackNotification(
-        :final session,
-        status: SessionFeedbackStatus.generating,
-      ) =>
-        ('Generating feedback', session.topic, FeatherIcons.clock),
-      FeedbackNotification(
-        :final session,
-        status: SessionFeedbackStatus.ready,
-      ) =>
-        ('Feedback ready', session.topic, FeatherIcons.fileText),
-      FeedbackNotification(
-        :final session,
-        status: SessionFeedbackStatus.unavailable,
-      ) =>
-        ('Feedback unavailable', session.topic, FeatherIcons.alertCircle),
+      FeedbackNotification(:final session) => (
+        'Feedback ready',
+        session.topic,
+        FeatherIcons.fileText,
+      ),
       AppUpdateNotification(:final update) => (
         'App update available',
         update.versionLabel,

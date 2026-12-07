@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -11,10 +14,12 @@ import 'package:frontend/context/dashboard_provider.dart';
 import 'package:frontend/context/notification_inbox_provider.dart';
 import 'package:frontend/core/models/dashboard_model.dart';
 import 'package:frontend/core/models/session_model.dart';
+import 'package:frontend/core/network/dio_client.dart';
 import 'package:frontend/core/services/dashboard_api_service.dart';
 import 'package:frontend/core/theme.dart';
 import 'package:frontend/core/update_service.dart';
 import 'package:frontend/features/interview/providers/interview_provider.dart';
+import 'package:frontend/screens/interview/feedback_report_screen.dart';
 import 'package:frontend/screens/notifications_screen.dart';
 import 'package:frontend/screens/tabs/dashboard_screen.dart';
 
@@ -31,13 +36,14 @@ SessionModel _session(
   String status, {
   int day = 24,
   bool eligible = true,
+  String attempt = 'attempt-1',
 }) => SessionModel.fromJson({
   'sessionId': id,
   'userId': 'account-a',
   'moduleType': 'HR',
   'startedAt': DateTime(2026, 11, day).millisecondsSinceEpoch,
   'feedbackStatus': status,
-  'feedbackAttemptId': 'attempt-1',
+  'feedbackAttemptId': attempt,
   'feedbackExpected': eligible,
 });
 
@@ -46,19 +52,24 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
-    'pages feedback and retains read state only for the same account',
+    'shows only completed unviewed feedback for each account and attempt',
     () async {
       final api = _Api();
       final dashboard = DashboardProvider(apiService: api);
       final active = _session('active', 'PENDING');
       final first = SessionHistoryPage(
-        sessions: [active, _session('skip', 'COMPLETE', eligible: false)],
+        sessions: [
+          active,
+          _session('failed', 'FAILED'),
+          _session('skip', 'COMPLETE', eligible: false),
+        ],
         nextCursor: 'older',
       );
       when(() => api.getHistoryPage(limit: 25)).thenAnswer((_) async => first);
       when(() => api.getHistoryPage(limit: 25, after: first)).thenAnswer(
-        (_) async =>
-            SessionHistoryPage(sessions: [_session('old', 'FAILED', day: 20)]),
+        (_) async => SessionHistoryPage(
+          sessions: [_session('old', 'COMPLETE', day: 20)],
+        ),
       );
       NotificationInboxProvider open(String userId) =>
           NotificationInboxProvider(
@@ -70,23 +81,16 @@ void main() {
       final inbox = open('account-a');
       await inbox.refresh();
       await pumpEventQueue();
-      expect(
-        inbox.items.single,
-        isA<FeedbackNotification>().having(
-          (item) => item.status,
-          'status',
-          SessionFeedbackStatus.generating,
-        ),
-      );
-      inbox.markRead(inbox.items.single);
+      expect(inbox.items, isEmpty);
+      expect(inbox.hasUnread, isFalse);
       await inbox.loadOlder();
       expect(inbox.canLoadOlder, isFalse);
-      expect(inbox.items.map((item) => (item as FeedbackNotification).status), [
-        SessionFeedbackStatus.generating,
-        SessionFeedbackStatus.unavailable,
-      ]);
-      expect(inbox.isUnread(inbox.items.first), isFalse);
-      expect(inbox.isUnread(inbox.items.last), isTrue);
+      expect(
+        (inbox.items.single as FeedbackNotification).session.sessionId,
+        'old',
+      );
+      inbox.markFeedbackViewed('old', feedbackAttempt: 'attempt-1');
+      expect(inbox.items, isEmpty);
 
       when(
         () => api.getSummary(),
@@ -99,11 +103,12 @@ void main() {
       ).thenAnswer((_) async => [_session('active', 'COMPLETE')]);
       await dashboard.fetchDashboardData();
       expect(
-        (inbox.items.first as FeedbackNotification).status,
-        SessionFeedbackStatus.ready,
+        (inbox.items.single as FeedbackNotification).session.sessionId,
+        'active',
       );
-      expect(inbox.isUnread(inbox.items.first), isTrue);
-      inbox.markRead(inbox.items.first);
+      expect(inbox.hasUnread, isTrue);
+      inbox.markFeedbackViewed('active', feedbackAttempt: 'attempt-1');
+      expect(inbox.items, isEmpty);
       await pumpEventQueue();
       inbox.dispose();
 
@@ -115,10 +120,24 @@ void main() {
         apiService: api,
       );
       await pumpEventQueue();
-      expect(same.isUnread(same.items.single), isFalse);
+      expect(same.items, isEmpty);
       expect(other.items, isEmpty);
+      when(() => api.getHistoryPage(limit: 25)).thenAnswer(
+        (_) async =>
+            SessionHistoryPage(sessions: [_session('active', 'COMPLETE')]),
+      );
       await other.refresh();
       expect(other.isUnread(other.items.single), isTrue);
+
+      when(() => api.getHistory(limit: 5)).thenAnswer(
+        (_) async => [_session('active', 'COMPLETE', attempt: 'attempt-2')],
+      );
+      await dashboard.fetchDashboardData();
+      expect(
+        (same.items.single as FeedbackNotification).session.feedbackAttempt,
+        'attempt-2',
+      );
+      expect(same.hasUnread, isTrue);
       same.dispose();
       other.dispose();
       otherDashboard.dispose();
@@ -127,7 +146,7 @@ void main() {
   );
 
   testWidgets(
-    'dashboard bell opens the inbox and entries open their details',
+    'keeps feedback after a failed open and clears it when the report displays',
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(320, 680));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -137,6 +156,50 @@ void main() {
         final interview = _Interview();
         final service = _Updates();
         final feedback = _session('ready-session', 'COMPLETE');
+        var showReport = false;
+        final dio = DioClient().dio;
+        final interceptors = dio.interceptors.toList();
+        dio.interceptors.clear();
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              if (!showReport) {
+                handler.reject(
+                  DioException.badResponse(
+                    statusCode: 404,
+                    requestOptions: options,
+                    response: Response(
+                      requestOptions: options,
+                      statusCode: 404,
+                    ),
+                  ),
+                );
+                return;
+              }
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: {
+                    'session': {
+                      'feedbackStatus': 'COMPLETE',
+                      'feedbackAttemptId': 'attempt-1',
+                    },
+                    'feedback': {
+                      'sessionId': 'ready-session',
+                      'overallScore': 88,
+                    },
+                  },
+                ),
+              );
+            },
+          ),
+        );
+        addTearDown(
+          () => dio.interceptors
+            ..clear()
+            ..addAll(interceptors),
+        );
         final update = UpdateInfo(
           version: '1.0.11',
           downloadUrl: 'https://example.invalid/Qlue.apk',
@@ -184,8 +247,9 @@ void main() {
             ),
             GoRoute(
               path: '/feedback/:sessionId',
-              builder: (_, state) => Scaffold(
-                body: Text('Report ${state.pathParameters['sessionId']}'),
+              builder: (_, state) => FeedbackReportScreen(
+                session: state.extra as SessionModel?,
+                sessionId: state.pathParameters['sessionId'],
               ),
             ),
           ],
@@ -229,8 +293,23 @@ void main() {
         await tester.pumpAndSettle();
         await tester.tap(find.text('Feedback ready'));
         await tester.pumpAndSettle();
-        expect(find.text('Report ready-session'), findsOneWidget);
+        expect(find.text('This interview could not be found.'), findsOneWidget);
+        expect(inbox.hasUnread, isTrue);
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.text('Feedback ready'), findsOneWidget);
+        router.pop();
+        await tester.pumpAndSettle();
+
+        showReport = true;
+        unawaited(router.push<void>('/feedback/ready-session'));
+        await tester.pumpAndSettle();
+        expect(find.text('Performance Analysis'), findsOneWidget);
         expect(inbox.hasUnread, isFalse);
+        expect(inbox.items.single, isA<AppUpdateNotification>());
+        router.pop();
+        await tester.pumpAndSettle();
+        expect(find.byTooltip('Notifications'), findsOneWidget);
       });
     },
     variant: const TargetPlatformVariant({TargetPlatform.iOS}),

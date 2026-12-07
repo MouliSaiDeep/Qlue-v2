@@ -54,7 +54,6 @@ class SessionModel {
             _ => null,
           }
         : null;
-    final attempt = json['feedbackAttemptId'] ?? feedbackId;
     final activityTime = json['feedbackAttemptStartedAt'] ?? json['updatedAt'];
     return SessionModel(
       sessionId: json['sessionId'] ?? '',
@@ -66,13 +65,18 @@ class SessionModel {
           : null,
       status: json['status'] ?? json['currentState'],
       feedbackStatus: feedbackStatus,
-      feedbackAttempt: attempt is String ? attempt : null,
+      feedbackAttempt: feedbackAttemptFromJson(json),
       feedbackActivityAt: switch (activityTime) {
         final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
         final String iso => DateTime.tryParse(iso),
         _ => null,
       },
     );
+  }
+
+  static String? feedbackAttemptFromJson(Map<String, dynamic> json) {
+    final attempt = json['feedbackAttemptId'] ?? json['feedbackId'];
+    return attempt is String ? attempt : null;
   }
 
   int get score {
