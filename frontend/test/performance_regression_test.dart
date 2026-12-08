@@ -277,4 +277,27 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(stillAnimating, isFalse);
   });
+
+  testWidgets('sphere resets and does not freeze scattered when reduce motion turns on', (
+    tester,
+  ) async {
+    Widget sphere(bool animate) => MaterialApp(
+      home: SizedBox(
+        width: 320,
+        height: 320,
+        child: ParticleSphere(moduleColor: Colors.green, animate: animate),
+      ),
+    );
+    await tester.pumpWidget(sphere(true));
+    await tester.drag(find.byType(ParticleSphere), const Offset(80, 40));
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pumpWidget(sphere(false));
+    await tester.pump(const Duration(milliseconds: 16));
+    // Dragging while animate is false leaves no scheduled frames and stays safe
+    await tester.drag(find.byType(ParticleSphere), const Offset(-60, 30));
+    await tester.pump(const Duration(milliseconds: 16));
+    final hasFrames = tester.binding.hasScheduledFrame;
+    await tester.pumpWidget(const SizedBox());
+    expect(hasFrames, isFalse);
+  });
 }

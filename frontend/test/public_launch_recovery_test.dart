@@ -48,6 +48,15 @@ void main() {
         ),
       );
       expect(find.textContaining('Your microphone stays off'), findsOneWidget);
+      final serviceText = tester.widget<Text>(
+        find.textContaining('Your microphone stays off'),
+      );
+      final hintText = tester.widget<Text>(
+        find.textContaining('4 seconds of silence submits it'),
+      );
+      expect(serviceText.textAlign, TextAlign.center);
+      expect(hintText.textAlign, TextAlign.center);
+      expect(find.text('Getting microphone ready…'), findsNothing);
       mic.error!(SpeechRecognitionError('STREAM_CAPACITY', true));
       expect(provider.errorMessage, contains('voice service is busy'));
       expect(provider.recoveryAttempt, 1);

@@ -48,5 +48,9 @@ test('a maximum introduction evidence grade requires separate support for a spec
 test('a summary cannot mistake multiple answers for multiple candidates',()=>{
  const p=assessment.prepare({moduleType:'INTRO',answerPairs:[{answerId:'a',question:'Introduce yourself.',answer:'I built an API for practice.'}]});
  const fixture=require('../helpers/coachingFixture')('a');fixture.summary='Both candidates describe building an API for practice and demonstrate their project experience.';
- expect(()=>assessment.validate(JSON.stringify({answers:[{answerId:'a',levels:[4,4,4,4],evidenceIds:Array(4).fill('e1')}],coaching:fixture}),p)).toThrow('INVALID_COACHING');
+ const scores={answers:[{answerId:'a',levels:[4,4,4,4],evidenceIds:Array(4).fill('e1')}]};
+ expect(()=>require('../../src/lib/feedbackCoaching').validate(fixture,p,assessment.validate(JSON.stringify(scores),p))).toThrow('INVALID_COACHING');
+ const report=assessment.report(p,assessment.validate(JSON.stringify({...scores,coaching:fixture}),p));
+ expect(report.overallScore).toBe(100);
+ expect(report.executiveSummary).not.toContain('candidates');
 });

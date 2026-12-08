@@ -65,17 +65,20 @@ class _LiveTranscriptViewportState extends State<LiveTranscriptViewport> {
         },
         child: SingleChildScrollView(
           controller: _scroll,
-          child: Text(
-            widget.text,
-            style: TextStyle(
-              fontSize: 14,
-              fontFamily: 'monospace',
-              fontWeight: FontWeight.w500,
-              color: Colors.orangeAccent.withValues(alpha: 0.8),
-              height: 1.4,
-              letterSpacing: -0.3,
+          child: SizedBox(
+            width: double.infinity,
+            child: Text(
+              widget.text,
+              style: TextStyle(
+                fontSize: 14,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w500,
+                color: Colors.orangeAccent.withValues(alpha: 0.8),
+                height: 1.4,
+                letterSpacing: -0.3,
+              ),
+              textAlign: TextAlign.center,
             ),
-            textAlign: TextAlign.center,
           ),
         ),
       ),

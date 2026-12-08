@@ -15,16 +15,28 @@ test('specific strengths can be recognized below a perfect grade; every dimensio
 test('foreign, baseline, missing and unknown-audio coaching references cannot become advice',()=>{
  for(const patch of [{answerId:'foreign'},{answerId:'baseline'},{evidenceId:'e999'},{evidenceId:'[uncertain audio]'}]){
   const o=output();Object.assign(o.coaching.criteria[0],patch);
-  expect(()=>a.validate(JSON.stringify(o),prepare(),{requireCoaching:true})).toThrow('INVALID_COACHING');
+  const p=prepare(),scores=a.validate(JSON.stringify({answers:o.answers}),p);
+  expect(()=>c.validate(o.coaching,p,scores)).toThrow('INVALID_COACHING');
+  const result=a.report(p,a.validate(JSON.stringify(o),p,{requireCoaching:true}));
+  expect(result.overallScore).toBe(71.3);
+  expect(result.assessment.coaching.criteria.every(c=>c.answerId==='a'&&c.evidenceId==='e1')).toBe(true);
  }
 });
-test('missing coaching cannot silently restore generic template prose in the production path',()=>{
+test('missing coaching retains independently validated scores with an evidence-grounded fallback',()=>{
  const o=output();delete o.coaching;
- expect(()=>a.validate(JSON.stringify(o),prepare(),{requireCoaching:true})).toThrow('COACHING_MISSING');
+ const p=prepare(),result=a.report(p,a.validate(JSON.stringify(o),p,{requireCoaching:true}));
+ expect(result.overallScore).toBe(71.3);
+ expect(result.executiveSummary).toContain('I built an API for practice.');
+ expect(a.verifyReport(result,'INTRO')).toEqual(result);
 });
 test('completion praise, duplicate criteria and unactionable gaps are rejected',()=>{
  for(const mutate of [o=>o.coaching.criteria[0].strength='Great effort in completing the session.',o=>o.coaching.criteria[1].criterionId='relevance',o=>o.coaching.criteria[0].gap='Explain your project.']){
-  const o=output();mutate(o);expect(()=>a.validate(JSON.stringify(o),prepare(),{requireCoaching:true})).toThrow('INVALID_COACHING');
+  const o=output();mutate(o);
+  const p=prepare(),scores=a.validate(JSON.stringify({answers:o.answers}),p);
+  expect(()=>c.validate(o.coaching,p,scores)).toThrow('INVALID_COACHING');
+  const result=a.report(p,a.validate(JSON.stringify(o),p,{requireCoaching:true}));
+  expect(result.overallScore).toBe(71.3);
+  expect(result.strengths).not.toContain('Great effort in completing the session.');
  }
 });
 test('repeated coaching points are grouped without forcing score variation',()=>{

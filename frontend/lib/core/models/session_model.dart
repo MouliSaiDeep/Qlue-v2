@@ -8,6 +8,7 @@ class SessionModel {
   final String moduleType;
   final DateTime startedAt;
   final Map<String, dynamic>? accumulatedScores;
+  final double? assessmentOverallScore;
   final String? status;
   final SessionFeedbackStatus? feedbackStatus;
   final String? feedbackAttempt;
@@ -19,6 +20,7 @@ class SessionModel {
     required this.moduleType,
     required this.startedAt,
     this.accumulatedScores,
+    this.assessmentOverallScore,
     this.status,
     this.feedbackStatus,
     this.feedbackAttempt,
@@ -60,9 +62,11 @@ class SessionModel {
       userId: json['userId'] ?? '',
       moduleType: json['moduleType'] ?? 'HR',
       startedAt: parseStartedAt(),
-      accumulatedScores: json['accumulatedScores'] != null 
-          ? Map<String, dynamic>.from(json['accumulatedScores']) 
+      accumulatedScores: json['accumulatedScores'] != null
+          ? Map<String, dynamic>.from(json['accumulatedScores'])
           : null,
+      assessmentOverallScore:
+          (json['assessmentOverallScore'] as num?)?.toDouble(),
       status: json['status'] ?? json['currentState'],
       feedbackStatus: feedbackStatus,
       feedbackAttempt: feedbackAttemptFromJson(json),
@@ -80,17 +84,20 @@ class SessionModel {
   }
 
   int get score {
+    if (assessmentOverallScore != null && assessmentOverallScore!.isFinite) {
+      return assessmentOverallScore!.round();
+    }
     if (accumulatedScores == null || accumulatedScores!.isEmpty) return 0;
-    int total = 0;
+    double total = 0;
     int count = 0;
     // FE-BUG #16 FIX: Guard with `is num` before cast to prevent crash on non-numeric values
     accumulatedScores!.forEach((key, value) {
-      if (value is num) {
-        total += value.toInt();
+      if (value is num && value.isFinite) {
+        total += value.toDouble();
         count++;
       } else if (value is String) {
-        final parsed = int.tryParse(value);
-        if (parsed != null) {
+        final parsed = double.tryParse(value);
+        if (parsed != null && parsed.isFinite) {
           total += parsed;
           count++;
         }

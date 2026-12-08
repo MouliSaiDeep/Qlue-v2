@@ -1,5 +1,6 @@
 'use strict';
 const VERSION='answer-specific-v2';
+const integrity=require('./feedbackIntegrity');
 const fields=['criterionId','answerId','evidenceId','strength','gap','nextStep','reason'];
 const schema={type:'object',properties:{summary:{type:'string'},criteria:{type:'array',items:{type:'object',
  properties:Object.fromEntries(fields.map(k=>[k,{type:'string'}])),required:fields,additionalProperties:false}}},required:['summary','criteria'],additionalProperties:false};
@@ -31,11 +32,43 @@ function shape(value,rubric,answerIds,resolved=false) {
  });
  return {summary,criteria:rubric.map(r=>criteria.find(c=>c.criterionId===r.id))};
 }
+function repairCriterion(value,prepared,graded,index) {
+ const criterion=prepared.rubric[index],answer=graded.find(a=>a.answerId===value.answerId);
+ const mean=graded.reduce((sum,a)=>sum+a.levels[index],0)/graded.length;
+ const anchors=require('./feedbackAssessment').rubricWithAnchors(prepared)[index].anchors;
+ const gap=mean<3?anchors[Math.floor(mean)]:'';
+ return {...value,
+  strength:'',gap,nextStep:gap?criterion.improve:'',reason:anchors[answer.levels[index]]};
+}
+function fallbackCriterion(prepared,graded,index) {
+ const answer=graded.reduce((a,b)=>b.levels[index]<a.levels[index]?b:a);
+ const input=prepared.answers.find(a=>a.answerId===answer.answerId);
+ const evidence=input.segments.find(s=>s.id&&s.text===answer.evidence[index]);
+ return repairCriterion({criterionId:prepared.rubric[index].id,answerId:answer.answerId,
+  evidenceId:evidence?.id||'',evidence:evidence?.text||''},prepared,graded,index);
+}
+function fallbackSummary(prepared,criteria) {
+ const supported=criteria.find(c=>c.evidence);
+ const input=prepared.input?.answers.find(a=>a.answerId===supported?.answerId)||prepared.input?.answers.at(-1);
+ const question=input?.question.slice(0,180);
+ if(/\bcandidates\b|\b(?:both|two|different|first|second) candidate\b/i.test((question||'')+' '+(supported?.evidence||'')))return 'This assessment uses your recorded answer and the rubric. Review the criterion findings and supporting excerpts below.';
+ if(question)return supported?`Your answer to “${question}” included “${supported.evidence}”. Review the findings.`
+  :`For “${question}”, the criterion findings use the reliable parts of your recorded answer.`;
+ return supported?`The review uses the recorded answer excerpt “${supported.evidence}”. Review the criterion findings below.`
+  :'The review uses the reliable parts of your recorded answers. Review the criterion findings below.';
+}
+const unsafeCriterion=c=>['strength','gap','nextStep','reason'].some(field=>integrity.unsafe(c[field],c.evidence))||integrity.genericAdvice(c.nextStep);
+function fallback(prepared,results) {
+ const graded=prepared.module==='INTRO'?[results.at(-1)]:results;
+ const criteria=prepared.rubric.map((_,index)=>fallbackCriterion(prepared,graded,index));
+ return {summary:fallbackSummary(prepared,criteria),criteria};
+}
 function validate(value,prepared,results) {
  if(value?.criteria&&!Array.isArray(value.criteria)&&typeof value.criteria==='object')value={...value,criteria:Object.entries(value.criteria).map(([criterionId,c])=>({...c,criterionId}))};
  const graded=prepared.module==='INTRO'?[results.at(-1)]:results;
  const result=shape(value,prepared.rubric,new Set(graded.map(a=>a.answerId)));
- for(const c of result.criteria){
+ let replaced=false;
+ for(const [index,c] of result.criteria.entries()){
   const input=prepared.answers.find(a=>a.answerId===c.answerId),segment=input.segments.find(s=>s.id===c.evidenceId);
   if(c.evidenceId===''){
     // Missing support can be described honestly without inventing a quote.
@@ -48,13 +81,25 @@ function validate(value,prepared,results) {
   if(graded.every(a=>a.levels[i]===4)){c.gap='';c.nextStep='';}
   if(c.criterionId==='clarity'&&/\b(?:filler|fillers|accent|accents|uh|umms|ahhs|hesitation|hesitations|disfluency|disfluencies)\b/i.test(c.gap+' '+c.nextStep)){c.gap='';c.nextStep='';}
   if(graded.reduce((sum,a)=>sum+a.levels[i],0)/graded.length<3&&!c.gap)fail();
+  if(unsafeCriterion(c)){
+   result.criteria[index]=fallbackCriterion(prepared,graded,i);replaced=true;
+  }
  }
+ if(replaced||integrity.unsafe(result.summary,result.criteria.map(c=>c.evidence).join(' ')))result.summary=fallbackSummary(prepared,result.criteria);
  // Retain the model's narrative summary even when all criteria are met. Joining
  // the strengths here used to turn every maximum-score summary into repetition.
  return result;
 }
 function verify(value,answers,rubric,module) {
- return shape(value,rubric,new Set((module==='INTRO'?[answers.at(-1)]:answers).map(a=>a.answerId)),true);
+ const graded=module==='INTRO'?[answers.at(-1)]:answers;
+ const result=shape(value,rubric,new Set(graded.map(a=>a.answerId)),true);
+ let replaced=false;
+ result.criteria=result.criteria.map((c,i)=>{
+  if(!unsafeCriterion(c))return c;
+  replaced=true;return repairCriterion(c,{module,rubric},graded,i);
+ });
+ if(replaced||integrity.unsafe(result.summary,result.criteria.map(c=>c.evidence).join(' ')))result.summary=fallbackSummary({},result.criteria);
+ return result;
 }
 const stop=new Set('about after also answer answers actually candidate concrete details does done each explain explanation have implementation implemented lack lacks missing more need needs personal provide response responses specific technical that their there these they this through what when which while with without would your'.split(' '));
 const tokens=value=>new Set((value.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[]).filter(w=>!stop.has(w)).map(w=>w.replace(/(?:ations|ation|ments|ment|ing|ized|ised|tion|ions|ies|ed|s)$/,'')));
@@ -84,4 +129,4 @@ function enrich(report,coaching) {
  report.assessment.coachingVersion=VERSION;report.assessment.coaching=coaching;
  return report;
 }
-module.exports={VERSION,schema,schemaFor,validate,verify,enrich,distinct};
+module.exports={VERSION,schema,schemaFor,validate,verify,enrich,distinct,fallback};

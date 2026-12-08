@@ -60,11 +60,23 @@ class _ParticleSpherePainter extends CustomPainter {
     required this.color,
   }) : super(repaint: motion);
 
+  static double fitScaleFor(Size size) {
+    final shortest = min(size.width, size.height);
+    if (!shortest.isFinite || shortest <= 0) return 1.0;
+    return (shortest / 260.0).clamp(0.35, 1.0);
+  }
+
+  static double depthScale(double rz, double fitScale) {
+    final denom = max(120.0, 300.0 + rz * fitScale);
+    return (300.0 / denom) * fitScale;
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     final centerX = size.width / 2;
     final centerY = size.height / 2;
     const radius = 120.0;
+    final fitScale = fitScaleFor(size);
     final rotation = motion.rotation;
     final time = motion.time;
     final cosX = cos(rotation.dx);
@@ -83,11 +95,11 @@ class _ParticleSpherePainter extends CustomPainter {
 
     for (var rp in rotatedParticles) {
       final p = rp.particle;
-      final scale = 300 / (300 + rp.rz);
+      final scale = depthScale(rp.rz, fitScale);
       final x2d = centerX + rp.rx * scale;
       final y2d = centerY + rp.ry * scale;
 
-      final distortionAmount = isSpeaking ? 5.0 : 0.0;
+      final distortionAmount = (isSpeaking ? 5.0 : 0.0) * fitScale;
       final distortionX = sin(p.x * 0.1 + time * 6) * distortionAmount;
       final distortionY = cos(p.y * 0.1 + time * 6) * distortionAmount;
       final finalX = x2d + distortionX;
@@ -98,7 +110,7 @@ class _ParticleSpherePainter extends CustomPainter {
           : sin(time * p.pulseSpeed + p.pulseOffset) * 0.15 + 0.85;
 
       final particleSize = p.baseSize * scale * speakingPulse;
-      final brightness = (rp.rz + radius) / (radius * 2);
+      final brightness = ((rp.rz + radius) / (radius * 2)).clamp(0.0, 1.0);
       final baseAlpha = 0.4 + brightness * 0.6;
       final alpha = (isSpeaking ? min(1.0, baseAlpha * 1.3) : baseAlpha).clamp(
         0.0,
@@ -143,11 +155,14 @@ class _ParticleSphereState extends State<ParticleSphere>
     with SingleTickerProviderStateMixin {
   /// Soft off-white used while listening / idle.
   static const Color _offWhite = Color(0xFFF5F5F0);
+  static const double _maxScatterDisplacement = 70.0;
 
   late AnimationController _animationController;
   final List<Particle> _particles = [];
   final _motion = _SphereMotion();
+  final Random _random = Random();
   Offset? _lastDragPosition;
+  Duration? _lastTickElapsed;
 
   @override
   void initState() {
@@ -156,12 +171,19 @@ class _ParticleSphereState extends State<ParticleSphere>
     _animationController =
         AnimationController(vsync: this, duration: const Duration(days: 1))
           ..addListener(() {
-            _motion.time += 0.016;
-            _updateParticles();
+            final elapsed = _animationController.lastElapsedDuration;
+            final dt = _lastTickElapsed != null && elapsed != null
+                ? ((elapsed - _lastTickElapsed!).inMicroseconds / 1000000.0)
+                    .clamp(0.008, 0.05)
+                : 0.016;
+            _lastTickElapsed = elapsed;
+            final stepScale = dt / 0.016;
+            _motion.time += dt;
+            _updateParticles(stepScale);
             if (_lastDragPosition == null) {
               _motion.rotation = Offset(
                 _motion.rotation.dx,
-                _motion.rotation.dy + 0.002,
+                _motion.rotation.dy + 0.002 * stepScale,
               );
             }
             // Animation updates paint only; the aura, gestures and layout do
@@ -178,10 +200,14 @@ class _ParticleSphereState extends State<ParticleSphere>
   void didUpdateWidget(ParticleSphere oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.animate == oldWidget.animate) return;
+    _lastTickElapsed = null;
     if (widget.animate) {
       _animationController.repeat();
     } else {
       _animationController.stop();
+      _lastDragPosition = null;
+      _resetParticles();
+      _motion.repaint();
     }
   }
 
@@ -211,22 +237,44 @@ class _ParticleSphereState extends State<ParticleSphere>
     }
   }
 
-  void _updateParticles() {
-    const springForce = 0.02;
-    const damping = 0.85;
+  void _resetParticles() {
+    for (final p in _particles) {
+      p.x = p.targetX;
+      p.y = p.targetY;
+      p.z = p.targetZ;
+      p.velocityX = 0;
+      p.velocityY = 0;
+      p.velocityZ = 0;
+    }
+  }
+
+  void _updateParticles(double stepScale) {
+    const springForce = 0.025;
+    final damping = pow(0.85, stepScale).toDouble();
+    final accelScale = springForce * stepScale;
     for (var p in _particles) {
       final dx = p.targetX - p.x;
       final dy = p.targetY - p.y;
       final dz = p.targetZ - p.z;
-      p.velocityX += dx * springForce;
-      p.velocityY += dy * springForce;
-      p.velocityZ += dz * springForce;
-      p.velocityX *= damping;
-      p.velocityY *= damping;
-      p.velocityZ *= damping;
-      p.x += p.velocityX;
-      p.y += p.velocityY;
-      p.z += p.velocityZ;
+      p.velocityX = (p.velocityX + dx * accelScale) * damping;
+      p.velocityY = (p.velocityY + dy * accelScale) * damping;
+      p.velocityZ = (p.velocityZ + dz * accelScale) * damping;
+      p.x += p.velocityX * stepScale;
+      p.y += p.velocityY * stepScale;
+      p.z += p.velocityZ * stepScale;
+      if (dx.abs() < 0.05 &&
+          dy.abs() < 0.05 &&
+          dz.abs() < 0.05 &&
+          p.velocityX.abs() < 0.05 &&
+          p.velocityY.abs() < 0.05 &&
+          p.velocityZ.abs() < 0.05) {
+        p.x = p.targetX;
+        p.y = p.targetY;
+        p.z = p.targetZ;
+        p.velocityX = 0;
+        p.velocityY = 0;
+        p.velocityZ = 0;
+      }
     }
   }
 
@@ -243,12 +291,19 @@ class _ParticleSphereState extends State<ParticleSphere>
   }
 
   void _scatterParticles(Offset position, Size size) {
+    if (!widget.animate || size.width <= 0 || size.height <= 0) return;
     final centerX = size.width / 2;
     final centerY = size.height / 2;
-    const scatterRadius = 100.0;
+    final fitScale = _ParticleSpherePainter.fitScaleFor(size);
+    final scatterRadius = 100.0 * fitScale;
+    final cosX = cos(_motion.rotation.dx);
+    final sinX = sin(_motion.rotation.dx);
+    final cosY = cos(_motion.rotation.dy);
+    final sinY = sin(_motion.rotation.dy);
+
     for (var p in _particles) {
       final rotated = _rotateParticle(p);
-      final scale = 300 / (300 + rotated.rz);
+      final scale = _ParticleSpherePainter.depthScale(rotated.rz, fitScale);
       final x2d = centerX + rotated.rx * scale;
       final y2d = centerY + rotated.ry * scale;
       final dx = x2d - position.dx;
@@ -256,11 +311,32 @@ class _ParticleSphereState extends State<ParticleSphere>
       final dist = sqrt(dx * dx + dy * dy);
       if (dist < scatterRadius) {
         final force = (scatterRadius - dist) / scatterRadius;
-        final angle = atan2(dy, dx);
-        final scatterDist = 60 * force;
-        p.x += cos(angle) * scatterDist;
-        p.y += sin(angle) * scatterDist;
-        p.z += (Random().nextDouble() - 0.5) * scatterDist;
+        final angle = dist > 0.001 ? atan2(dy, dx) : _random.nextDouble() * pi * 2;
+        final push = 14.0 * force;
+        final sx = cos(angle) * push;
+        final sy = sin(angle) * push;
+        final sz = (_random.nextDouble() - 0.5) * push;
+
+        // Map screen-space impulse back to particle coordinates cleanly.
+        final x1 = sx * cosY - sz * sinY;
+        final z1 = sx * sinY + sz * cosY;
+        final py = sy * cosX + z1 * sinX;
+        final pz = -sy * sinX + z1 * cosX;
+
+        p.x += x1;
+        p.y += py;
+        p.z += pz;
+
+        final ox = p.x - p.targetX;
+        final oy = p.y - p.targetY;
+        final oz = p.z - p.targetZ;
+        final offsetDist = sqrt(ox * ox + oy * oy + oz * oz);
+        if (offsetDist > _maxScatterDisplacement) {
+          final clampScale = _maxScatterDisplacement / offsetDist;
+          p.x = p.targetX + ox * clampScale;
+          p.y = p.targetY + oy * clampScale;
+          p.z = p.targetZ + oz * clampScale;
+        }
       }
     }
   }
@@ -280,8 +356,6 @@ class _ParticleSphereState extends State<ParticleSphere>
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     Color auraColor = Colors.transparent;
     if (widget.isSpeaking) {
       auraColor = widget.moduleColor.withValues(alpha: 0.6);
@@ -289,52 +363,72 @@ class _ParticleSphereState extends State<ParticleSphere>
       auraColor = _offWhite.withValues(alpha: 0.5);
     }
 
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        AnimatedContainer(
-          duration: const Duration(milliseconds: 600),
-          curve: Curves.easeInOut,
-          width: 200,
-          height: 200,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            boxShadow: [
-              BoxShadow(color: auraColor, blurRadius: 120, spreadRadius: 30),
-            ],
-          ),
-        ),
-        GestureDetector(
-          onPanStart: (details) {
-            _lastDragPosition = details.localPosition;
-            _scatterParticles(details.localPosition, size);
-            _motion.repaint();
-          },
-          onPanUpdate: (details) {
-            _scatterParticles(details.localPosition, size);
-            if (_lastDragPosition != null) {
-              final delta = details.localPosition - _lastDragPosition!;
-              _motion.rotation = Offset(
-                _motion.rotation.dx + delta.dy * 0.005,
-                _motion.rotation.dy + delta.dx * 0.005,
-              );
-            }
-            _lastDragPosition = details.localPosition;
-            _motion.repaint();
-          },
-          onPanEnd: (_) => _lastDragPosition = null,
-          behavior: HitTestBehavior.translucent,
-          child: CustomPaint(
-            size: Size.infinite,
-            painter: _ParticleSpherePainter(
-              particles: _particles,
-              motion: _motion,
-              isSpeaking: widget.isSpeaking || widget.isListening,
-              color: _activeColor,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final boxSize = constraints.biggest;
+        final fitScale = _ParticleSpherePainter.fitScaleFor(boxSize);
+        final auraDiameter = 200.0 * fitScale;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedContainer(
+              duration: widget.animate
+                  ? const Duration(milliseconds: 600)
+                  : Duration.zero,
+              curve: Curves.easeInOut,
+              width: auraDiameter,
+              height: auraDiameter,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: auraColor,
+                    blurRadius: 120 * fitScale,
+                    spreadRadius: 30 * fitScale,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
-      ],
+            GestureDetector(
+              onPanStart: widget.animate
+                  ? (details) {
+                      _lastDragPosition = details.localPosition;
+                      _scatterParticles(details.localPosition, boxSize);
+                      _motion.repaint();
+                    }
+                  : null,
+              onPanUpdate: widget.animate
+                  ? (details) {
+                      _scatterParticles(details.localPosition, boxSize);
+                      if (_lastDragPosition != null) {
+                        final delta = details.localPosition - _lastDragPosition!;
+                        _motion.rotation = Offset(
+                          _motion.rotation.dx + delta.dy * 0.005,
+                          _motion.rotation.dy + delta.dx * 0.005,
+                        );
+                      }
+                      _lastDragPosition = details.localPosition;
+                      _motion.repaint();
+                    }
+                  : null,
+              onPanEnd: (_) => _lastDragPosition = null,
+              onPanCancel: () => _lastDragPosition = null,
+              behavior: HitTestBehavior.translucent,
+              child: ClipRect(
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: _ParticleSpherePainter(
+                    particles: _particles,
+                    motion: _motion,
+                    isSpeaking: widget.isSpeaking || widget.isListening,
+                    color: _activeColor,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 }

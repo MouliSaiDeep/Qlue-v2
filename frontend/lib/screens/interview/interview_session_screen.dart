@@ -205,6 +205,7 @@ class _InterviewSessionScreenState extends State<InterviewSessionScreen> {
     if (isConnecting) {
       statusWidget = Text(
         'Preparing your interview…',
+        textAlign: TextAlign.center,
         style: TextStyle(
           fontSize: 12,
           fontFamily: 'monospace',
@@ -221,7 +222,7 @@ class _InterviewSessionScreenState extends State<InterviewSessionScreen> {
         statusText = "Qlue is speaking...";
       } else if (isListening) {
         statusText = !provider.isListening
-            ? 'Getting microphone ready…'
+            ? (provider.isPreparingVoice ? '' : 'Getting microphone ready…')
             : provider.silenceStrikes > 0
             ? "Waiting for your response..."
             : "Listening...";
@@ -229,6 +230,7 @@ class _InterviewSessionScreenState extends State<InterviewSessionScreen> {
       if (statusText.isNotEmpty) {
         statusWidget = Text(
           statusText,
+          textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12,
             fontFamily: 'monospace',
@@ -424,8 +426,11 @@ class _InterviewSessionScreenState extends State<InterviewSessionScreen> {
                         // STATUS TEXT (BOTTOM)
                         InterviewRecoveryControls(provider: provider),
                         Padding(
-                          padding: const EdgeInsets.only(bottom: 24, top: 8),
-                          child: statusWidget,
+                          padding: const EdgeInsets.fromLTRB(24, 10, 24, 18),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: statusWidget,
+                          ),
                         ),
 
                         // SILENCE STRIKES INDICATOR

@@ -74,7 +74,52 @@ test('a requested application is checked explicitly while a definition does not 
  const p=await prepare('Apply TCP reliability to an example file-transfer scenario.'),raw=response(p);
  expect(p.answers[0].websiteGradingGuide.applicationRequested).toBe(true);
  raw.websiteChecks.answer_1.application=check('MISSING','');
- const r=assessment.validate(JSON.stringify(raw),p);expect(r[0].levels[1]).toBe(0);
+ const report=assessment.report(p,assessment.validate(JSON.stringify(raw),p));
+ expect(report.assessment.answers[0].levels).toEqual([4,0,4,4]);
+ expect(report.overallScore).toBe(75);
+ expect(report.weaknesses).toEqual(['The requested application is missing.']);
+ expect(report.recommendations).toEqual(['Show how the concept changes what happens in the requested scenario.']);
+ expect(report.scoreExplanations[1].evidence).toEqual([]);
+ expect(assessment.verifyReport(report,'WEBSITE')).toEqual(report);
+});
+
+test('contradictory relationship evidence is used for the correction and never praised as support',async()=>{
+ const p=await prepare(),raw=response(p);
+ raw.websiteChecks.answer_1.points.p1=check('PARTIAL','e1');
+ raw.websiteChecks.answer_1.points.p2={...check('CONTRADICTED','e2'),reason:'You said “I invented a protocol,” showing outstanding confidence.'};
+ const report=assessment.report(p,assessment.validate(JSON.stringify(raw),p));
+ const relationship=report.assessment.coaching.criteria.find(c=>c.criterionId==='reasoning');
+ expect(relationship).toMatchObject({evidenceId:'e2',strength:'',gap:'Conflict with the source: “Loss recovery can increase delay.”'});
+ expect(relationship.reason).toContain(p.answers[0].segments[1].text);
+ expect(JSON.stringify(report)).not.toContain('I invented a protocol');
+ expect(report.dimensionScores.Clarity).toBe(100);
+});
+
+test('unclear wording is not called a clarity strength',async()=>{
+ const p=await prepare(),raw=response(p);
+ raw.websiteChecks.answer_1.clarity={status:'MOSTLY_UNCLEAR',evidenceId:'e1'};
+ const result=assessment.validate(JSON.stringify(raw),p);
+ expect(result.coaching.criteria.find(c=>c.criterionId==='clarity')).toMatchObject({
+  strength:'',gap:'The explanation is difficult to follow.',evidenceId:'e1'
+ });
+ expect(result[0].levels).toEqual([4,4,4,1]);
+});
+
+test('guided requests mark uncertain audio and support a scoreless result without changing guide ownership',async()=>{
+ const guide=await g.create(question,source,invoke());
+ const start=answer.indexOf('acknowledges');
+ const p=assessment.prepare({moduleType:'WEBSITE',assessmentContext:{kind:'SOURCE',text:source},answerPairs:[{
+  answerId:'a',question,answer,websiteGradingGuide:guide,
+  asr:{originalTranscript:answer,uncertainty:{spans:[{start,end:start+12}],incomplete:false}}
+ }]});
+ const request=assessment.prompt(p);
+ const payload=JSON.parse(request.messages[0].content[0].text)[0];
+ expect(payload).toMatchObject({hasUncertainAudio:true,guide:{points:guide.points}});
+ expect(JSON.stringify(payload.segments)).not.toContain('acknowledges');
+ expect(payload.guide).not.toHaveProperty('sourceSha256');
+ const schema=JSON.parse(request.outputConfig.textFormat.structure.jsonSchema.schema);
+ expect(schema.anyOf[1].properties.unavailable.enum).toEqual([true]);
+ expect(()=>assessment.validate('{"unavailable":true}',p)).toThrow('INSUFFICIENT_EVIDENCE');
 });
 
 test.each(['invented-evidence','missing-slot','extra-point','freeform-grade'])('untrusted checks fail closed: %s',async kind=>{

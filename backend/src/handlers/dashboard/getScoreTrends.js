@@ -25,8 +25,8 @@ function calculateAggregateScore(scoresObj, assessmentOverallScore) {
     if (Number.isFinite(assessmentOverallScore)) return Math.round(assessmentOverallScore);
     if (!scoresObj || Object.keys(scoresObj).length === 0) return 0;
     let total = 0, count = 0;
-    for (const v of Object.values(scoresObj)) { total += parseInt(v, 10); count++; }
-    return Math.round(total / count);
+    for (const v of Object.values(scoresObj)) { const parsed = typeof v === 'number' ? v : parseFloat(v); if (!Number.isFinite(parsed)) continue; total += parsed; count++; }
+    return count > 0 ? Math.round(total / count) : 0;
 }
 
 exports.handler = async (event) => {
@@ -69,7 +69,7 @@ exports.handler = async (event) => {
 
         // Formatting for UI Trend Line
         const trends = sessions
-            .filter(s => !s.discarded && s.answeredCount !== 0 && s.feedbackExpected !== false && s.accumulatedScores && Object.keys(s.accumulatedScores).length > 0)
+            .filter(s => !s.discarded && s.answeredCount !== 0 && s.feedbackExpected !== false && (Number.isFinite(s.assessmentOverallScore) || (s.accumulatedScores && Object.keys(s.accumulatedScores).length > 0)))
             .map(s => ({
                 sessionId: s.sessionId,
                 // `startTime` is the ISO display timestamp; fall back to the

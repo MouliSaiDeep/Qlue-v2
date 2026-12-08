@@ -122,8 +122,8 @@ function exportBundle(directory, { cases = corpus.cases, guides } = {}) {
     // Separate blind review files exclude model outputs and construction labels.
     for (const reviewerId of ['reviewer-1', 'reviewer-2']) reviews.push({ caseId: 'review-' + String(index + 1).padStart(3, '0'),
       reviewerId, requestSha256: fingerprint(prepared), module: c.module,
-      context: c.assessmentContext, rubric: prepared.rubric, answers: answers.map((a, i) => ({ answerId: 'answer-' + (i + 1),
-        question: a.question, answer: a.text,
+      context: c.assessmentContext, rubric: assessment.rubricWithAnchors(prepared), answers: answers.map((a, i) => ({ answerId: 'answer-' + (i + 1),
+        question: prepared.input.answers.find(input=>input.answerId===a.answerId).question, answer: a.text,
         ...(a.websiteGradingGuide?{gradingGuide:a.websiteGradingGuide}:{}),
         levels: Object.fromEntries(prepared.rubric.map(r => [r.id, null])), notes: '' })) });
   }

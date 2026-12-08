@@ -12,11 +12,12 @@ class SpeechNoiseGate(
     private val speakerFloorRatio: Double = 0.0,
     private val maxSpeakerFloor: Double = 0.035,
     private val onsetChunks: Int = 1,
+    private val tailChunks: Int = 3,
     private val classify: (ShortArray) -> Boolean,
 ) {
     private data class Frame(val pcm: ByteArray, val offset: Long, val speech: Boolean, var keep: Boolean)
     private val pending = java.util.ArrayDeque<Frame>()
-    private val preRollLimit = maxOf(2, onsetChunks - 1)
+    private val preRollLimit = maxOf(2, onsetChunks)
     private var tail = 0
     private var noiseFloorRms = 0.0
     private var noiseSeeded = false
@@ -74,7 +75,7 @@ class SpeechNoiseGate(
         pending.addLast(Frame(pcm, offset, speech, speech || tail > 0))
         if (speech) {
             pending.forEach { it.keep = true }
-            tail = 3
+            tail = tailChunks
         } else if (tail > 0) tail--
         if (pending.size > preRollLimit) send(pending.removeFirst(), emit)
     }

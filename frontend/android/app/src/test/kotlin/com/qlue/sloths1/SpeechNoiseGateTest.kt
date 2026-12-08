@@ -135,4 +135,41 @@ class SpeechNoiseGateTest {
         assertTrue(activity.subList(4, 7).all { it })
         assertTrue(activity.subList(10, 18).none { it })
     }
+
+    @Test fun `onset pre-roll and tail hangover preserve word starts and brief mid-sentence pauses`() {
+        var chunk = 0
+        // Speech chunks 3..6, brief 6-chunk pause (7..12, 480ms), resumed speech 13..15
+        val gate = SpeechNoiseGate(
+            classify = { chunk in 3..6 || chunk in 13..15 },
+            minSpeechRms = 0.008,
+            noiseMultiplier = 2.0,
+            speakerFloorRatio = 0.14,
+            maxSpeakerFloor = 0.022,
+            onsetChunks = 3,
+            tailChunks = 10,
+        )
+        val activity = mutableListOf<Boolean>()
+        val kept = mutableListOf<Boolean>()
+        for (i in 0 until 20) {
+            chunk = i
+            val amp = when {
+                i in 3..6 || i in 13..15 -> 3000
+                i in 7..12 -> 350 // brief soft breath / word gap
+                else -> 100
+            }
+            gate.append(pcmChunk(amp), i * 1280L) { b, _, speech, _ ->
+                activity.add(speech)
+                kept.add(b.any { it != 0.toByte() })
+            }
+        }
+        gate.finish { b, _, speech, _ ->
+            activity.add(speech)
+            kept.add(b.any { it != 0.toByte() })
+        }
+        // Onset chunks 3..5 plus pre-roll kept without clipping the first syllable
+        assertTrue(kept[3] && kept[4] && kept[5])
+        // Mid-sentence pause 7..12 stays audio-intact (no zero-fill breakup) while speech=false
+        assertTrue(activity.subList(7, 13).none { it })
+        assertTrue(kept.subList(7, 13).all { it })
+    }
 }

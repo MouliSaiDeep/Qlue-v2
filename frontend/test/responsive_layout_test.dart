@@ -20,6 +20,7 @@ import 'package:frontend/features/interview/providers/interview_provider.dart';
 import 'package:frontend/screens/auth/login_screen.dart';
 import 'package:frontend/screens/auth/register_screen.dart';
 import 'package:frontend/screens/interview/job_match_screen.dart';
+import 'package:frontend/screens/resume/resume_upload_screen.dart';
 import 'package:frontend/screens/tabs/ai_modules_screen.dart';
 import 'package:frontend/screens/tabs/dashboard_screen.dart';
 import 'package:frontend/screens/tabs/history_screen.dart';
@@ -188,13 +189,15 @@ void main() {
     FlutterError.onError = (details) {
       errors.add(details);
     };
-    addTearDown(() => FlutterError.onError = prevOnError);
-
-    await mockNetworkImagesFor(() async {
-      await tester.pumpWidget(wrap(screen, size: size, textScale: textScale));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-    });
+    try {
+      await mockNetworkImagesFor(() async {
+        await tester.pumpWidget(wrap(screen, size: size, textScale: textScale));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+      });
+    } finally {
+      FlutterError.onError = prevOnError;
+    }
 
     final overflowErrors = errors
         .where((e) => e.exceptionAsString().contains('overflowed'))
@@ -338,5 +341,70 @@ void main() {
         textScale: profile.textScale,
       );
     });
+  }
+
+  testWidgets('Practice mascot images keep full flex:3 size on 390dp phone', (
+    tester,
+  ) async {
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const AIModulesScreen(),
+      size: const Size(390, 844),
+      textScale: 1.0,
+    );
+    final mascots = tester
+        .widgetList<Hero>(
+          find.byWidgetPredicate(
+            (w) => w is Hero && w.tag.toString().startsWith('knight_'),
+          ),
+        )
+        .toList();
+    expect(mascots, isNotEmpty);
+    for (final hero in mascots) {
+      final box = tester.getSize(find.byWidget(hero));
+      expect(box.width, greaterThanOrEqualTo(115));
+      expect(box.height, greaterThanOrEqualTo(190));
+    }
+  });
+
+  for (final isLiquid in [false, true]) {
+    for (final profile in [
+      (name: 'compact-320', size: const Size(320, 568), textScale: 1.3),
+      (name: 'standard-390', size: const Size(390, 844), textScale: 1.0),
+    ]) {
+      testWidgets(
+        'ResumeUpload FAB stays compact on ${profile.name} (liquid=$isLiquid)',
+        (tester) async {
+          when(() => appearance.isLiquid).thenReturn(isLiquid);
+          await pumpAndVerifyNoOverflow(
+            tester,
+            const ResumeUploadScreen(),
+            size: profile.size,
+            textScale: profile.textScale,
+          );
+          final fabFinder = find.ancestor(
+            of: find.text('Upload New'),
+            matching: find.byType(AppButton),
+          );
+          expect(fabFinder, findsOneWidget);
+          final fabRect = tester.getRect(fabFinder);
+          expect(
+            fabRect.height,
+            lessThanOrEqualTo(64),
+            reason: 'FAB height should stay compact (~54dp), got $fabRect',
+          );
+          expect(
+            fabRect.width,
+            lessThan(240),
+            reason: 'FAB width should stay compact around label, got $fabRect',
+          );
+          expect(
+            fabRect.top,
+            greaterThan(profile.size.height * 0.6),
+            reason: 'FAB should stay near bottom, got $fabRect',
+          );
+        },
+      );
+    }
   }
 }

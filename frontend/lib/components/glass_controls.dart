@@ -219,7 +219,11 @@ class AppButton extends StatelessWidget {
                   ]
                 : null,
           ),
-          child: Center(child: _content(context, t)),
+          child: Center(
+            widthFactor: w == null ? 1.0 : null,
+            heightFactor: 1.0,
+            child: _content(context, t),
+          ),
         ),
       ),
     );

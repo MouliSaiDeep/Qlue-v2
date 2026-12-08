@@ -69,6 +69,35 @@ void main() {
       expect(session.topic, 'Behavioral Skills');
     });
 
+    test(
+      'SessionModel.score prefers assessmentOverallScore over unweighted dimensions',
+      () {
+        final session = SessionModel.fromJson({
+          'sessionId': 's2',
+          'userId': 'u1',
+          'moduleType': 'INTRO',
+          'startedAt': 123456789,
+          'accumulatedScores': {
+            'Relevance': 100.0,
+            'Specific Evidence': 50.0,
+            'Structure': 25.0,
+            'Clarity': 100.0,
+          },
+          'assessmentOverallScore': 66.3,
+        });
+        expect(session.score, 66);
+
+        final fractional = SessionModel.fromJson({
+          'sessionId': 's3',
+          'userId': 'u1',
+          'moduleType': 'HR',
+          'startedAt': 123456789,
+          'accumulatedScores': {'A': 73.8, 'B': 74.0},
+        });
+        expect(fractional.score, 74);
+      },
+    );
+
     test('ResumeModel.fromJson should parse correctly', () {
       final json = {
         'resumeId': 'r1',

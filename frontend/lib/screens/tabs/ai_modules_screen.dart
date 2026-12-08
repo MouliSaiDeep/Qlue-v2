@@ -263,17 +263,19 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                               color: Colors.white,
                             ),
                             const SizedBox(width: 6),
-                            Text(
-                              Responsive.isCompact(context)
-                                  ? "Resume"
-                                  : "Upload Resume",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: Responsive.sp(context, 12),
-                                fontFamily: 'Montserrat',
+                            Flexible(
+                              child: Text(
+                                Responsive.isCompact(context)
+                                    ? "Resume"
+                                    : "Upload Resume",
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: Responsive.sp(context, 12),
+                                  fontFamily: 'Montserrat',
+                                ),
                               ),
                             ),
                           ],
@@ -527,12 +529,13 @@ class _AIModulesScreenState extends State<AIModulesScreen>
           ),
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final compact = constraints.maxWidth < 260;
-              final imageWidth = (constraints.maxWidth * 0.28).clamp(72.0, 130.0);
+              final compact = constraints.maxWidth < 230;
+              final mascotHeight = Responsive.dp(context, 225).clamp(175.0, 250.0);
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   Expanded(
+                    flex: 4,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
@@ -625,7 +628,7 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                           borderRadius: 14,
                           child: Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: Responsive.dp(context, 18),
+                              horizontal: Responsive.dp(context, 16),
                             ),
                             child: isLoading
                                 ? const SizedBox(
@@ -652,23 +655,27 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                     ),
                   ),
                   if (!compact) ...[
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      width: imageWidth,
-                      height: imageWidth * 1.2,
-                      child: Hero(
-                        tag: "knight_$title",
-                        child: Image.asset(
-                          imagePath,
-                          cacheWidth:
-                              (imageWidth * MediaQuery.devicePixelRatioOf(context))
-                                  .ceil(),
-                          fit: BoxFit.contain,
-                          alignment: Alignment.centerRight,
-                          errorBuilder: (context, error, stackTrace) => Icon(
-                            FeatherIcons.image,
-                            size: imageWidth * 0.7,
-                            color: t.border.withValues(alpha: 0.3),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: SizedBox(
+                        height: mascotHeight,
+                        child: Hero(
+                          tag: "knight_$title",
+                          child: Image.asset(
+                            imagePath,
+                            height: mascotHeight,
+                            cacheWidth: (constraints.maxWidth *
+                                    0.45 *
+                                    MediaQuery.devicePixelRatioOf(context))
+                                .ceil(),
+                            fit: BoxFit.contain,
+                            alignment: Alignment.centerRight,
+                            errorBuilder: (context, error, stackTrace) => Icon(
+                              FeatherIcons.image,
+                              size: mascotHeight * 0.45,
+                              color: t.border.withValues(alpha: 0.3),
+                            ),
                           ),
                         ),
                       ),

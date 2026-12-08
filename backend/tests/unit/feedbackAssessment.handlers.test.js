@@ -29,6 +29,21 @@ test('exhausted malformed results become unavailable rather than fictitious mark
  invokeModel.mockResolvedValue({content:[{text:'{"Clarity":50}'}]});await analyze(event);
  expect(invokeModel).toHaveBeenCalledTimes(2);expect(output()).toMatchObject({analysisStatus:'UNAVAILABLE',overallScore:null,dimensionScores:{}});
 });
+test.each(['fabricated-quote','generic-advice','missing-coaching','foreign-coaching-reference'])('coaching-only failure keeps the score with one model invocation: %s',kind=>{
+ const raw=JSON.parse(valid.content[0].text);
+ if(kind==='fabricated-quote')raw.coaching.criteria[0].strength="You said 'I earned a PhD'.";
+ if(kind==='generic-advice')raw.coaching.criteria[1].nextStep='Give more details to make the answer stronger.';
+ if(kind==='missing-coaching')delete raw.coaching;
+ if(kind==='foreign-coaching-reference')raw.coaching.criteria[0].answerId='foreign';
+ invokeModel.mockResolvedValue({content:[{text:JSON.stringify(raw)}]});
+ return analyze(event).then(()=>{
+  expect(invokeModel).toHaveBeenCalledTimes(1);
+  expect(invokeModel.mock.calls[0][2]).toMatchObject({retries:0});
+  expect(lambda.commandCalls(InvokeCommand)).toHaveLength(1);
+  expect(output().overallScore).toBe(73.8);
+  expect(JSON.stringify(output())).not.toMatch(/earned a PhD|Give more details to make the answer stronger|foreign/);
+ });
+});
 test('insufficient evidence has no paid retry and a foreign answer manifest never reaches the model',async()=>{
  invokeModel.mockResolvedValue({content:[{text:'{"unavailable":true}'}]});await analyze(event);
  expect(invokeModel).toHaveBeenCalledTimes(1);expect(output().analysisStatus).toBe('UNAVAILABLE');

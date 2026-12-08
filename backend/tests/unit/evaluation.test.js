@@ -11,6 +11,10 @@ test('review preparation produces blank blind forms and never overwrites complet
     const forms = JSON.parse(fs.readFileSync(file, 'utf8'));
     expect(forms).toHaveLength(98);
     expect(Object.values(forms[0].answers[0].levels).every(level => level === null)).toBe(true);
+    expect(forms.every(form => form.rubric.every(criterion => criterion.anchors.length === 5))).toBe(true);
+    const intro = forms.find(form => form.module === 'INTRO');
+    expect(intro.answers[0].question).toBe(prepareCase(corpus.cases.find(c => c.module === 'INTRO')).input.answers.at(-1).question);
+    expect(intro.rubric.find(c => c.id === 'evidence').anchors[4]).toContain('result or learning');
     forms[0].answers[0].notes = 'Completed independent review';
     const completed = JSON.stringify(forms); fs.writeFileSync(file, completed);
     expect(() => exportBundle(directory)).toThrow('REVIEW_BUNDLE_EXISTS');
@@ -38,7 +42,7 @@ test('WEBSITE review records use the actual saved-guide production prompt and re
  const guides={[key]:{version:g.VERSION,questionSha256:g.hash(c.question),sourceSha256:g.hash(g.sourceText(c.assessmentContext.text)),applicationRequested:false,
   points:[{id:'p1',quote:'Randomized controlled experiments help estimate causal effects.',kind:'RELATIONSHIP'}]}};
  const p=prepareCase(c,{guides});expect(p.answers[0].websiteGradingGuide).toEqual(guides[key]);
- expect(JSON.parse(assessment.prompt(p).outputConfig.textFormat.structure.jsonSchema.schema).properties.websiteChecks).toBeDefined();
+ expect(JSON.parse(assessment.prompt(p).outputConfig.textFormat.structure.jsonSchema.schema).anyOf[0].properties.websiteChecks).toBeDefined();
  const response={websiteChecks:{answer_1:{clarity:{status:'CLEAR',evidenceId:'e1'},p1:{status:'PARTIAL',evidenceId:'e1'}}}};
  const record={caseId:c.id,repeat:1,modelId:'controlled',rubricVersion:assessment.VERSION,requestSha256:fingerprint(p),response};
  expect(evaluate({cases:[c],outputs:[record],guides}).invalidModelRuns).toBe(0);

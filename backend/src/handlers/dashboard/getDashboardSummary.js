@@ -20,10 +20,10 @@ function calculateAggregateScore(accumulatedScores, assessmentOverallScore) {
     let totalScore = 0;
     let items = 0;
     for (const val of Object.values(accumulatedScores)) {
-        totalScore += parseInt(val, 10);
+        const parsed = typeof val === 'number' ? val : parseFloat(val); if (!Number.isFinite(parsed)) continue; totalScore += parsed;
         items++;
     }
-    return Math.round(totalScore / items);
+    return items > 0 ? Math.round(totalScore / items) : 0;
 }
 
 /**
@@ -55,7 +55,7 @@ exports.handler = async (event) => {
             ExpressionAttributeValues: {
                 ':uid': userId
             },
-            ProjectionExpression: 'moduleType, accumulatedScores, assessmentOverallScore, discarded, answeredCount'
+            ProjectionExpression: 'moduleType, accumulatedScores, assessmentOverallScore, discarded, answeredCount, feedbackExpected, feedbackStatus'
         };
 
         const userCmd = new GetCommand({
@@ -69,7 +69,7 @@ exports.handler = async (event) => {
             require('../../lib/deadline').sendBounded(docClient,userCmd)
         ]);
 
-        const sessions = allSessions.filter(x => !x.discarded && x.answeredCount !== 0);
+        const sessions = allSessions.filter(x => !x.discarded && x.answeredCount !== 0 && x.feedbackExpected !== false && x.feedbackStatus !== 'FAILED');
         const userProfile = userData.Item || null;
         const globalInsights = userProfile?.globalInsights || null;
 
@@ -90,7 +90,7 @@ exports.handler = async (event) => {
             }
 
             // Only score sessions that generated metrics
-            if (session.accumulatedScores && Object.keys(session.accumulatedScores).length > 0) {
+            if (Number.isFinite(session.assessmentOverallScore) || (session.accumulatedScores && Object.keys(session.accumulatedScores).length > 0)) {
                 const aggrScore = calculateAggregateScore(session.accumulatedScores, session.assessmentOverallScore);
                 scoresArray.push(aggrScore);
                 completedSessions++;

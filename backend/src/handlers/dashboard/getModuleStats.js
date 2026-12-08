@@ -71,8 +71,8 @@ exports.handler = async (event) => {
             if (!mod || !dimensionsBreakdown[mod] || !session.accumulatedScores) continue;
 
             for (const [dim, scoreStr] of Object.entries(session.accumulatedScores)) {
-                const score = parseInt(scoreStr, 10);
-                if (isNaN(score)) continue;
+                const score = typeof scoreStr === 'number' ? scoreStr : parseFloat(scoreStr);
+                if (!Number.isFinite(score)) continue;
 
                 dimensionsBreakdown[mod][dim] = (dimensionsBreakdown[mod][dim] || 0) + score;
                 counts[mod][dim] = (counts[mod][dim] || 0) + 1;
