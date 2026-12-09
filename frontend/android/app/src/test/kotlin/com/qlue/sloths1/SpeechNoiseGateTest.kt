@@ -171,5 +171,35 @@ class SpeechNoiseGateTest {
         // Mid-sentence pause 7..12 stays audio-intact (no zero-fill breakup) while speech=false
         assertTrue(activity.subList(7, 13).none { it })
         assertTrue(kept.subList(7, 13).all { it })
+        // After a brief pause once speaker has spoken, a single voiced chunk (chunk 13) re-asserts speech=true immediately
+        assertTrue(activity[13])
+    }
+
+    @Test
+    fun `soft conversational speech does not push noise floor up to silence resumed phrases`() {
+        var vadActive = false
+        val gate = SpeechNoiseGate(
+            classify = { vadActive },
+            minSpeechRms = 0.006,
+            noiseMultiplier = 2.0,
+            speakerFloorRatio = 0.10,
+            maxSpeakerFloor = 0.016,
+            onsetChunks = 3,
+            tailChunks = 12,
+        )
+        val activity = mutableListOf<Boolean>()
+        // Seed quiet room floor (~150 amp), speak clearly (3500 amp), drop briefly to soft unvoiced consonants (1100 amp, vad=false), resume at soft speech (1600 amp, vad=true)
+        for (i in 0 until 15) {
+            vadActive = i in 2..5 || i in 12..14
+            val amp = when {
+                i in 2..5 -> 3500
+                i in 6..11 -> 1100
+                i in 12..14 -> 1600
+                else -> 150
+            }
+            gate.append(pcmChunk(amp), i * 1280L) { _, _, speech, _ -> activity.add(speech) }
+        }
+        gate.finish { _, _, speech, _ -> activity.add(speech) }
+        assertTrue(activity.subList(12, 15).all { it })
     }
 }

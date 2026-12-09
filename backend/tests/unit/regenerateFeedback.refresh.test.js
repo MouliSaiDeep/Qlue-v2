@@ -32,3 +32,14 @@ test('refresh cannot cross account ownership or bypass a depleted retry allowanc
  expect((await handler(event(true))).statusCode).toBe(403);expect(db.get).not.toHaveBeenCalled();
  quota.reserveQuota.mockResolvedValueOnce({allowed:false});expect((await handler(event(true))).statusCode).toBe(429);expect(attempt.claim).not.toHaveBeenCalled();
 });
+test('failed assessment retries are capped at 3 attempts per session',async()=>{
+ session.getSessionById.mockResolvedValue({sessionId:'s',userId:'owner',currentState:'TERMINATED',feedbackStatus:'FAILED',feedbackRetryCount:2});
+ const ok=await handler(event(false));
+ expect(ok.statusCode).toBe(202);
+ expect(JSON.parse(ok.body).data).toMatchObject({feedbackRetryCount:3,retriesRemaining:0});
+ session.getSessionById.mockResolvedValueOnce({sessionId:'s',userId:'owner',currentState:'TERMINATED',feedbackStatus:'FAILED',feedbackRetryCount:3});
+ const blocked=await handler(event(false));
+ expect(blocked.statusCode).toBe(409);
+ expect(JSON.parse(blocked.body).code).toBe('RETRY_LIMIT_EXCEEDED');
+ expect(attempt.claim).toHaveBeenCalledTimes(1);
+});

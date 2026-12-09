@@ -14,12 +14,14 @@ class SpiderChart extends StatefulWidget {
   final Map<String, double> data;
   final double maxValue;
   final double size;
+  final bool reduceMotion;
 
   const SpiderChart({
     super.key,
     required this.data,
     this.maxValue = 1.0,
     this.size = 200,
+    this.reduceMotion = false,
   });
 
   @override
@@ -34,6 +36,10 @@ class _SpiderChartState extends State<SpiderChart>
   // Values the current tween starts from (what was last on screen) and ends at.
   late Map<String, double> _begin;
   late Map<String, double> _end;
+  bool _didInit = false;
+
+  bool _isReducedMotion(BuildContext context) =>
+      widget.reduceMotion || (MediaQuery.maybeDisableAnimationsOf(context) ?? false);
 
   @override
   void initState() {
@@ -44,20 +50,43 @@ class _SpiderChartState extends State<SpiderChart>
     );
     _animation = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
     _end = Map<String, double>.from(widget.data);
-    // First paint grows the polygon out from the centre.
     _begin = {for (final k in _end.keys) k: 0.0};
-    _controller.forward();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_didInit) {
+      _didInit = true;
+      if (_isReducedMotion(context)) {
+        _begin = Map<String, double>.from(_end);
+        _controller.value = 1.0;
+      } else {
+        // First paint grows the polygon out from the centre.
+        _begin = {for (final k in _end.keys) k: 0.0};
+        _controller.forward();
+      }
+    } else if (_isReducedMotion(context) && !_controller.isCompleted) {
+      _begin = Map<String, double>.from(_end);
+      _controller.value = 1.0;
+    }
   }
 
   @override
   void didUpdateWidget(covariant SpiderChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!_mapsEqual(oldWidget.data, widget.data)) {
-      // Re-tween from whatever is currently drawn so mid-flight changes stay
-      // smooth instead of jumping.
-      _begin = _currentFrame();
-      _end = Map<String, double>.from(widget.data);
-      _controller.forward(from: 0.0);
+      if (_isReducedMotion(context)) {
+        _end = Map<String, double>.from(widget.data);
+        _begin = Map<String, double>.from(widget.data);
+        _controller.value = 1.0;
+      } else {
+        // Re-tween from whatever is currently drawn so mid-flight changes stay
+        // smooth instead of jumping.
+        _begin = _currentFrame();
+        _end = Map<String, double>.from(widget.data);
+        _controller.forward(from: 0.0);
+      }
     }
   }
 
@@ -97,7 +126,7 @@ class _SpiderChartState extends State<SpiderChart>
         child: AnimatedBuilder(
           animation: _animation,
           builder: (context, _) {
-            final v = _animation.value;
+            final v = _isReducedMotion(context) ? 1.0 : _animation.value;
             // Axes follow the target set; values lerp begin -> end.
             final frame = <String, double>{
               for (final k in _end.keys)
@@ -153,10 +182,14 @@ class SpiderChartPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
 
-    // 1. Draw web rings (4 concentric polygons)
+    // 1. Draw web rings (4 concentric polygons, or circles when fewer than 3 axes)
     const numRings = 4;
     for (int i = 1; i <= numRings; i++) {
       final ringRadius = radius * (i / numRings);
+      if (numPoints < 3) {
+        canvas.drawCircle(center, ringRadius, ringPaint);
+        continue;
+      }
       final ringPath = Path();
       for (int j = 0; j < numPoints; j++) {
         final angle = j * angleStep - pi / 2; // start at top (-90 degrees)
@@ -224,20 +257,21 @@ class SpiderChartPainter extends CustomPainter {
         dataPath.lineTo(dx, dy);
       }
     }
-    dataPath.close();
-
-    // Fill
-    final fillPaint = Paint()
-      ..color = t.primary.withValues(alpha: 0.25)
-      ..style = PaintingStyle.fill;
-    canvas.drawPath(dataPath, fillPaint);
-
-    // Stroke
+    // Fill and outline when 3+ axes form a closed polygon; draw segment for 2 axes.
     final strokePaint = Paint()
       ..color = t.primary
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0;
-    canvas.drawPath(dataPath, strokePaint);
+    if (numPoints >= 3) {
+      dataPath.close();
+      final fillPaint = Paint()
+        ..color = t.primary.withValues(alpha: 0.25)
+        ..style = PaintingStyle.fill;
+      canvas.drawPath(dataPath, fillPaint);
+      canvas.drawPath(dataPath, strokePaint);
+    } else if (numPoints == 2) {
+      canvas.drawPath(dataPath, strokePaint);
+    }
 
     // Draw points on vertices
     final pointPaint = Paint()

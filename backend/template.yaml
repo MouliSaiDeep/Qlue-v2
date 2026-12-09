@@ -1839,6 +1839,13 @@ Resources:
       Environment:
         Variables:
           FEEDBACK_TOPIC_ARN: !Ref FeedbackTriggerTopic
+      Events:
+        Api:
+          Type: Api
+          Properties:
+            Path: /interview/feedback/regenerate
+            Method: post
+            RestApiId: !Ref RestApi
       Policies:
         - Statement:
             - Effect: Allow

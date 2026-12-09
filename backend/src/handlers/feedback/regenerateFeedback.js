@@ -98,12 +98,24 @@ exports.handler = async (event) => {
     // status === 'FAILED' → regenerate.
 
     await require('../../lib/paidWork').assertRuntimeEnabled('feedback');
+    const MAX_FEEDBACK_RETRIES = 3;
+    const retriesUsed = Number(session.feedbackRetryCount) || 0;
+    if (!partial && retriesUsed >= MAX_FEEDBACK_RETRIES) {
+      return conflict('Maximum feedback retry limit reached (3/3)', 'RETRY_LIMIT_EXCEEDED');
+    }
     const quota = await require('../../lib/quota').reserveQuota(uid, 'feedback');
     if (!quota.allowed) return require('../../lib/response').tooManyRequests('Daily feedback retry limit reached','QUOTA_EXCEEDED');
     const claimed = await attempt.claim(session,{retryReportId:partial?.feedbackId});
     if (!claimed) return success(IN_PROGRESS, 200);
     // Publication is checkpointed with the claim; the scheduled dispatcher retries.
-    return success({ status: 'PENDING', regenerated: true, attemptId: claimed.attemptId }, 202);
+    const nextRetryCount = partial ? retriesUsed : retriesUsed + 1;
+    return success({
+      status: 'PENDING',
+      regenerated: true,
+      attemptId: claimed.attemptId,
+      feedbackRetryCount: nextRetryCount,
+      retriesRemaining: Math.max(0, MAX_FEEDBACK_RETRIES - nextRetryCount),
+    }, 202);
 
   } catch (error) {
     diagnostics.error('[RegenerateFeedback] Error:', error);

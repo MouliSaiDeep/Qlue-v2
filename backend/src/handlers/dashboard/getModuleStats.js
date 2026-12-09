@@ -67,7 +67,8 @@ exports.handler = async (event) => {
 
         for (const session of sessions) {
             if (session.discarded || session.answeredCount === 0 || session.feedbackExpected === false) continue;
-            const mod = session.moduleType;
+            const rawMod = typeof session.moduleType === 'string' ? session.moduleType.trim().toUpperCase() : '';
+            const mod = rawMod === 'SELF_INTRO' ? 'INTRO' : rawMod;
             if (!mod || !dimensionsBreakdown[mod] || !session.accumulatedScores) continue;
 
             for (const [dim, scoreStr] of Object.entries(session.accumulatedScores)) {

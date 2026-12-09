@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/components/glass_card.dart';
 import 'package:frontend/components/avatar.dart';
+import 'package:frontend/components/spider_chart.dart';
 import 'package:frontend/core/theme.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:network_image_mock/network_image_mock.dart';
@@ -53,6 +54,36 @@ void main() {
       });
 
       expect(find.byType(Avatar), findsOneWidget);
+    });
+
+    testWidgets('SpiderChart renders with reduceMotion and fewer than 3 axes', (WidgetTester tester) async {
+      await tester.pumpWidget(
+        const AppThemeColorsProvider(
+          colors: AppThemeColors.dark,
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: true),
+            child: MaterialApp(
+              home: Scaffold(
+                body: Column(
+                  children: [
+                    SpiderChart(
+                      data: {'Clarity': 0.8},
+                      reduceMotion: true,
+                    ),
+                    SpiderChart(
+                      data: {'Clarity': 0.8, 'Depth': 0.6},
+                      reduceMotion: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(SpiderChart), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
     });
   });
 }

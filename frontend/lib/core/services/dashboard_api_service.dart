@@ -29,7 +29,23 @@ class DashboardApiService {
       '/dashboard/stats',
       queryParameters: {'period': period},
     );
-    return RadarData.fromJson(response.data);
+    final parsed = RadarData.fromJson(
+      response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : Map<String, dynamic>.from(response.data as Map),
+    );
+    if (period == '30d' && !parsed.hasDataForModule('OVERALL')) {
+      final allResponse = await _dio.get(
+        '/dashboard/stats',
+        queryParameters: {'period': 'all'},
+      );
+      return RadarData.fromJson(
+        allResponse.data is Map<String, dynamic>
+            ? allResponse.data as Map<String, dynamic>
+            : Map<String, dynamic>.from(allResponse.data as Map),
+      );
+    }
+    return parsed;
   }
 
   Future<List<SessionModel>> getHistory({

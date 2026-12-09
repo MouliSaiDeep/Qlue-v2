@@ -34,5 +34,6 @@ class ApiConstants {
 
   static const String feedbackReport =
       '/dashboard/session'; // Returns both session and feedback data
+  static const String feedbackRegenerate = '/interview/feedback/regenerate';
   static const String sessionHistory = '/session/history';
 }

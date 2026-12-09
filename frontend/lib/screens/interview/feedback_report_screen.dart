@@ -14,6 +14,7 @@ import '../../core/models/session_model.dart';
 import '../../core/models/feedback_report_model.dart';
 import 'package:dio/dio.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/network/dio_client.dart';
 import '../../core/constants/api_constants.dart';
 import '../../components/glass_card.dart';
@@ -47,6 +48,8 @@ class FeedbackReportScreen extends StatefulWidget {
 }
 
 class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
+  static const int maxManualRetries = 3;
+
   bool _isLoading = true;
   bool _isExporting = false;
   int _activeTabIndex = 0;
@@ -56,6 +59,10 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
   FeedbackReportModel? _report;
   String? _feedbackAttempt;
   bool _recordedView = false;
+  int _retryCount = 0;
+  bool _canRetry = false;
+  bool _isRetrying = false;
+  bool _requiresRegenerate = false;
 
   Timer? _loadingTimer;
   int _loadingTextIndex = 0;
@@ -70,16 +77,57 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
   @override
   void initState() {
     super.initState();
+    final sId = widget.session?.sessionId ?? widget.sessionId;
+    _retryCount = (widget.session?.feedbackRetryCount ?? 0).clamp(
+      0,
+      maxManualRetries,
+    );
+    if (sId != null) {
+      unawaited(_loadPersistedRetryCount(sId));
+    }
     if (widget.initialReport != null) {
       _report = widget.initialReport;
       _feedbackAttempt = widget.session?.feedbackAttempt;
       _isLoading = false;
     } else if (widget.initialError != null) {
       _errorMessage = widget.initialError;
+      _canRetry = sId != null;
       _isLoading = false;
     } else if (widget.autoFetch) {
       _startLoadingAnimation();
       _fetchReport();
+    }
+  }
+
+  String _retryStorageKey(String sessionId) => 'feedback_retry_count_$sessionId';
+
+  Future<void> _loadPersistedRetryCount(String sessionId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getInt(_retryStorageKey(sessionId)) ?? 0;
+      if (mounted && stored > _retryCount) {
+        setState(() => _retryCount = stored.clamp(0, maxManualRetries));
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _persistRetryCount(String sessionId, int count) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_retryStorageKey(sessionId), count);
+    } catch (_) {}
+  }
+
+  void _syncServerRetryCount(dynamic raw) {
+    final serverCount = raw is num
+        ? raw.toInt()
+        : int.tryParse(raw?.toString() ?? '');
+    if (serverCount != null && serverCount > _retryCount) {
+      _retryCount = serverCount.clamp(0, maxManualRetries);
+      final sId = widget.session?.sessionId ?? widget.sessionId;
+      if (sId != null) {
+        unawaited(_persistRetryCount(sId, _retryCount));
+      }
     }
   }
 
@@ -126,13 +174,18 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
         // The endpoint returns {session, feedback, transcript}
         final sessionData = data['session'];
         var feedbackData = data['feedback'];
+        if (sessionData is Map) {
+          _syncServerRetryCount(sessionData['feedbackRetryCount']);
+        }
         if (sessionData?['feedbackStatus'] == 'FAILED' ||
             feedbackData?['analysisStatus'] == 'UNAVAILABLE') {
           _loadingTimer?.cancel();
           setState(() {
             _isLoading = false;
+            _canRetry = true;
+            _requiresRegenerate = true;
             _errorMessage =
-                'A reliable assessment could not be produced. No score was assigned. Please retry feedback from History.';
+                'A reliable assessment could not be produced. No score was assigned.';
           });
           return;
         }
@@ -140,6 +193,8 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
           if (!mounted) return;
           setState(() {
             _isLoading = false;
+            _canRetry = false;
+            _requiresRegenerate = false;
             _errorMessage =
                 'No answer was accepted in this interview. Your received text is available in History.';
           });
@@ -169,6 +224,8 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
           } else {
             setState(() {
               _isLoading = false;
+              _canRetry = true;
+              _requiresRegenerate = true;
               _errorMessage =
                   "Feedback generation is taking longer than expected. Please check back later.";
             });
@@ -186,6 +243,9 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
           (e.response?.statusCode == 401 || e.response?.statusCode == 403);
       final status = e is DioException ? e.response?.statusCode : null;
       final unavailable = status == 422;
+      if (unavailable && e is DioException && e.response?.data is Map) {
+        _syncServerRetryCount((e.response!.data as Map)['feedbackRetryCount']);
+      }
       final terminalClientError =
           status != null && status >= 400 && status < 500 && status != 429;
       if (!terminalClientError && retries > 0) {
@@ -196,6 +256,8 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
         _loadingTimer?.cancel();
         setState(() {
           _isLoading = false;
+          _canRetry = !is4xxAuthError && status != 404;
+          _requiresRegenerate = unavailable;
           _errorMessage = is4xxAuthError
               ? "Authentication error. Please log in again and retry."
               : unavailable
@@ -205,6 +267,81 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
               : "Unable to load feedback at this time. It may still be generating.";
         });
       }
+    }
+  }
+
+  Future<void> _retryFeedback() async {
+    final sId = widget.session?.sessionId ?? widget.sessionId;
+    if (sId == null ||
+        _isRetrying ||
+        !_canRetry ||
+        _retryCount >= maxManualRetries) {
+      return;
+    }
+
+    final nextAttempt = (_retryCount + 1).clamp(0, maxManualRetries);
+    _loadingTimer?.cancel();
+    setState(() {
+      _isRetrying = true;
+      _retryCount = nextAttempt;
+      _isLoading = true;
+      _errorMessage = null;
+    });
+    unawaited(_persistRetryCount(sId, nextAttempt));
+    _startLoadingAnimation();
+
+    try {
+      if (_requiresRegenerate) {
+        final regenRes = await DioClient().dio.post(
+          ApiConstants.feedbackRegenerate,
+          data: {'sessionId': sId},
+        );
+        if (!mounted) return;
+        final rawBody = regenRes.data is String
+            ? jsonDecode(regenRes.data as String)
+            : regenRes.data;
+        if (rawBody is Map) {
+          final payload = rawBody['data'] is Map ? rawBody['data'] as Map : rawBody;
+          _syncServerRetryCount(payload['feedbackRetryCount']);
+        }
+      }
+      _isRetrying = false;
+      await _fetchReport(retries: 40);
+    } on DioException catch (e) {
+      if (!mounted) return;
+      _loadingTimer?.cancel();
+      final status = e.response?.statusCode;
+      final body = e.response?.data;
+      final code = body is Map ? body['code']?.toString() : null;
+      final isLimit = code == 'RETRY_LIMIT_EXCEEDED' || status == 409;
+      if (isLimit) {
+        _retryCount = maxManualRetries;
+        unawaited(_persistRetryCount(sId, maxManualRetries));
+      }
+      setState(() {
+        _isRetrying = false;
+        _isLoading = false;
+        if (isLimit) {
+          _canRetry = false;
+          _errorMessage =
+              'Maximum retry limit (3/3) reached. Feedback could not be generated.';
+        } else if (status == 429) {
+          _errorMessage =
+              'Daily feedback retry limit reached. Please try again later.';
+        } else {
+          _errorMessage =
+              'Could not restart feedback generation right now. Please try again.';
+        }
+      });
+    } catch (_) {
+      if (!mounted) return;
+      _loadingTimer?.cancel();
+      setState(() {
+        _isRetrying = false;
+        _isLoading = false;
+        _errorMessage =
+            'Could not restart feedback generation right now. Please try again.';
+      });
     }
   }
 
@@ -387,6 +524,13 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
   }
 
   Widget _buildErrorState(BuildContext context, AppThemeColors t) {
+    final retriesRemaining = (maxManualRetries - _retryCount).clamp(
+      0,
+      maxManualRetries,
+    );
+    final showRetry = _canRetry && retriesRemaining > 0;
+    final exhaustedRetries = _canRetry && retriesRemaining == 0;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32.0),
@@ -400,7 +544,25 @@ class _FeedbackReportScreenState extends State<FeedbackReportScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(color: t.text, fontSize: 16),
             ),
+            if (exhaustedRetries) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Maximum retries reached ($maxManualRetries/$maxManualRetries).',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: t.textSecondary, fontSize: 13),
+              ),
+            ],
             const SizedBox(height: 24),
+            if (showRetry) ...[
+              AppButton(
+                label: 'Retry Feedback ($retriesRemaining/$maxManualRetries left)',
+                icon: FeatherIcons.refreshCw,
+                expand: false,
+                color: t.primary,
+                onTap: _retryFeedback,
+              ),
+              const SizedBox(height: 12),
+            ],
             AppButton(
               label: "Go Back",
               expand: false,

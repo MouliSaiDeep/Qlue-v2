@@ -13,6 +13,7 @@ class SessionModel {
   final SessionFeedbackStatus? feedbackStatus;
   final String? feedbackAttempt;
   final DateTime? feedbackActivityAt;
+  final int feedbackRetryCount;
 
   SessionModel({
     required this.sessionId,
@@ -25,6 +26,7 @@ class SessionModel {
     this.feedbackStatus,
     this.feedbackAttempt,
     this.feedbackActivityAt,
+    this.feedbackRetryCount = 0,
   });
 
   factory SessionModel.fromJson(Map<String, dynamic> json) {
@@ -70,6 +72,7 @@ class SessionModel {
       status: json['status'] ?? json['currentState'],
       feedbackStatus: feedbackStatus,
       feedbackAttempt: feedbackAttemptFromJson(json),
+      feedbackRetryCount: (json['feedbackRetryCount'] as num?)?.toInt() ?? 0,
       feedbackActivityAt: switch (activityTime) {
         final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
         final String iso => DateTime.tryParse(iso),

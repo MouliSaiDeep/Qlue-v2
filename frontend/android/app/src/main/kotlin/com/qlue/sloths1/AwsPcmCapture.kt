@@ -115,7 +115,7 @@ class AwsPcmCapture(private val activity: Activity, messenger: BinaryMessenger,
             check(audio.state==AudioRecord.STATE_INITIALIZED && audio.sampleRate==16000 && audio.channelCount==1 && audio.audioFormat==AudioFormat.ENCODING_PCM_16BIT)
             echo = runCatching { if(AcousticEchoCanceler.isAvailable()) enableEffect(AcousticEchoCanceler.create(audio.audioSessionId)) else null }.getOrNull()
             noise = runCatching { if(NoiseSuppressor.isAvailable()) enableEffect(NoiseSuppressor.create(audio.audioSessionId)) else null }.getOrNull()
-            val vad = runCatching { VadWebRTC(SampleRate.SAMPLE_RATE_16K, FrameSize.FRAME_SIZE_320, Mode.AGGRESSIVE) }.getOrNull()
+            val vad = runCatching { VadWebRTC(SampleRate.SAMPLE_RATE_16K, FrameSize.FRAME_SIZE_320, Mode.LOW_BITRATE) }.getOrNull()
             return AudioInput(audio,echo,noise,vad)
         } catch(error:Exception) {
             runCatching { echo?.release() }; runCatching { noise?.release() }; audio.release(); throw error
@@ -167,12 +167,12 @@ class AwsPcmCapture(private val activity: Activity, messenger: BinaryMessenger,
                 val gate = input.vad?.let { vad ->
                     SpeechNoiseGate(
                         classify = { samples -> vad.isSpeech(samples) },
-                        minSpeechRms = 0.008,
+                        minSpeechRms = 0.006,
                         noiseMultiplier = 2.0,
-                        speakerFloorRatio = 0.14,
-                        maxSpeakerFloor = 0.022,
+                        speakerFloorRatio = 0.10,
+                        maxSpeakerFloor = 0.016,
                         onsetChunks = 3,
-                        tailChunks = 10,
+                        tailChunks = 12,
                     )
                 }
                 val emitFrame = { bytes:ByteArray, offset:Long, speech:Boolean, suppressed:Int -> send(bytes,offset,speech,suppressed) }

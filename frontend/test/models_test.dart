@@ -134,5 +134,19 @@ void main() {
       expect(report.strengths, contains('S1'));
       expect(report.executiveSummary, 'Good performance.');
     });
+
+    test('RadarData.fromJson coerces double values and normalizes SELF_INTRO', () {
+      final radar = RadarData.fromJson({
+        'radarData': {
+          'SELF_INTRO': {'Clarity': 78.6, 'Structure': '84'},
+          'OVERALL': {'Clarity': 78.6},
+        }
+      });
+
+      expect(radar.hasDataForModule('intro'), true);
+      expect(radar.hasDataForModule('hr'), false);
+      expect(radar.getDimensionsForModule('intro')['Clarity'], closeTo(0.79, 0.001));
+      expect(radar.getDimensionsForModule('intro')['Structure'], closeTo(0.84, 0.001));
+    });
   });
 }

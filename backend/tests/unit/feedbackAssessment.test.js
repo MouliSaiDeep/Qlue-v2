@@ -175,3 +175,10 @@ test('a shared turn event ID preserves USER text and ASR separately from the AI 
 test('missing accepted USER or AI context fails closed instead of borrowing the other speaker',()=>{
  expect(()=>a.pairs({rows:[{eventId:'a',speaker:'AI',text:'Follow-up'}],answers:[{answerId:'a',questionId:'a'}]})).toThrow('MISSING_ANSWER_PAIR');
 });
+
+test('prompt allocates generous max_tokens headroom for reasoning plus structured JSON',()=>{
+ const single=a.prompt(prepare());
+ const multi=a.prompt(prepare({answerPairs:[pair('a1'),pair('a2'),pair('a3')]}));
+ expect(single.max_tokens).toBeGreaterThanOrEqual(6000);
+ expect(multi.max_tokens).toBeGreaterThan(single.max_tokens);
+});

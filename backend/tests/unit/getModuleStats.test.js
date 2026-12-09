@@ -79,6 +79,27 @@ describe('getModuleStats handler', () => {
     expect(body.radarData.OVERALL.SoftSkills).toBe(75);
   });
 
+  it('should normalize lowercase and SELF_INTRO module types', async () => {
+    const event = {
+      requestContext: { authorizer: { uid: 'test-user-id' } },
+      queryStringParameters: { period: 'all' }
+    };
+
+    ddbMock.on(QueryCommand).resolves({
+      Items: [
+        { moduleType: 'SELF_INTRO', accumulatedScores: { Clarity: 80 }, startedAt: Date.now() },
+        { moduleType: 'hr', accumulatedScores: { Clarity: 60 }, startedAt: Date.now() }
+      ]
+    });
+
+    const result = await handler(event);
+    expect(result.statusCode).toBe(200);
+    const body = JSON.parse(result.body);
+    expect(body.radarData.INTRO.Clarity).toBe(80);
+    expect(body.radarData.HR.Clarity).toBe(60);
+    expect(body.radarData.OVERALL.Clarity).toBe(70);
+  });
+
   it('should return 500 on error', async () => {
     const event = {
       requestContext: { authorizer: { uid: 'test-user-id' } }

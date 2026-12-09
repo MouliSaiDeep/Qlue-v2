@@ -13,6 +13,7 @@ import '../../core/theme.dart';
 import '../../core/responsive.dart';
 import '../../components/avatar.dart';
 import '../../context/auth_provider.dart';
+import '../../context/appearance_provider.dart';
 import '../../context/dashboard_provider.dart';
 import '../../context/notification_inbox_provider.dart';
 import '../../components/data_loading.dart';
@@ -271,6 +272,12 @@ class _DashboardScreenState extends State<DashboardScreen>
                           builder: (context, constraints) {
                             final chartSize = (constraints.maxWidth * 0.62)
                                 .clamp(150.0, 240.0);
+                            bool reduceMotion = false;
+                            try {
+                              reduceMotion = context
+                                  .watch<AppearanceProvider>()
+                                  .reduceMotion;
+                            } catch (_) {}
                             return Center(
                               child: SpiderChart(
                                 data: dashboard.radarData.getDimensionsForModule(
@@ -278,10 +285,25 @@ class _DashboardScreenState extends State<DashboardScreen>
                                 ),
                                 maxValue: 1.0,
                                 size: chartSize,
+                                reduceMotion: reduceMotion,
                               ),
                             );
                           },
                         ),
+                        if (!dashboard.radarData.hasDataForModule(_selectedRadar))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 6),
+                            child: Center(
+                              child: Text(
+                                "Complete an interview with feedback to plot scores here.",
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: Responsive.sp(context, 11),
+                                  color: t.textSecondary,
+                                ),
+                              ),
+                            ),
+                          ),
                         const SizedBox(height: 10),
                       ],
                     ),

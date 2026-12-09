@@ -58,8 +58,13 @@ async function invokeModel(modelId, params, options = {}) {
       // Standardize response format
       const responseBody = {
         content: [{ text: response.output?.message?.content?.[0]?.text ?? '' }],
+        stopReason: response.stopReason,
         usage: response.usage
       };
+
+      if (response.stopReason === 'max_tokens') {
+        diagnostics.warn(`[Bedrock Truncated] Model reached max_tokens stopReason (Output: ${response.usage?.outputTokens || '?'})`);
+      }
 
       if (options.logTokens) {
         diagnostics.info(`[Bedrock Tokens] Input: ${responseBody.usage?.inputTokens || '?'}, Output: ${responseBody.usage?.outputTokens || '?'}`);

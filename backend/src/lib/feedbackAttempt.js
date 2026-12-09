@@ -12,16 +12,19 @@ async function currentAttempt(event) {
 }
 async function claim(session, options={}) {
   const attemptId = randomUUID();
+  const isCoachingRefresh = Boolean(options.retryReportId);
   const payload = { sessionId: session.sessionId, userId: session.userId, moduleType: session.moduleType, attemptId, reason: 'REGENERATED',...(options.retryReportId?{retryReportId:options.retryReportId}:{}) };
-  const values = { ':pending':'PENDING', ':state':'GENERATING_FEEDBACK', ':attempt':attemptId, ':job':{status:'PENDING',attempts:0,payload}, ':now':Date.now(), ':observed':session.currentState };
+  const values = { ':pending':'PENDING', ':state':'GENERATING_FEEDBACK', ':attempt':attemptId, ':job':{status:'PENDING',attempts:0,payload}, ':now':Date.now(), ':observed':session.currentState, ...(!isCoachingRefresh ? {':zero':0, ':one':1, ':maxRetries':3} : {}) };
   let condition = 'attribute_exists(sessionId) AND currentState = :observed';
   if (session.feedbackAttemptId) { condition += ' AND feedbackAttemptId = :old'; values[':old']=session.feedbackAttemptId; }
   else condition += ' AND attribute_not_exists(feedbackAttemptId)';
   if (session.feedbackStatus) { condition += ' AND feedbackStatus = :status'; values[':status']=session.feedbackStatus; }
   else condition += ' AND attribute_not_exists(feedbackStatus)';
+  if (!isCoachingRefresh) condition += ' AND (attribute_not_exists(feedbackRetryCount) OR feedbackRetryCount < :maxRetries)';
+  const retryExpr = isCoachingRefresh ? '' : ', feedbackRetryCount = if_not_exists(feedbackRetryCount, :zero) + :one';
   try {
     await ddb.fencedSend(new UpdateCommand({TableName:table(), Key:{sessionId:session.sessionId},
-      UpdateExpression:'SET currentState = :state, feedbackStatus = :pending, feedbackAttemptId = :attempt, feedbackJob = :job, feedbackDispatchPending = :pending, feedbackJobUpdatedAt = :now, feedbackAttemptStartedAt = :now REMOVE feedbackId',
+      UpdateExpression:`SET currentState = :state, feedbackStatus = :pending, feedbackAttemptId = :attempt, feedbackJob = :job, feedbackDispatchPending = :pending, feedbackJobUpdatedAt = :now, feedbackAttemptStartedAt = :now${retryExpr} REMOVE feedbackId`,
       ConditionExpression:condition,ExpressionAttributeValues:values}),session.userId);
     return {attemptId,payload};
   } catch(error) { if(error.name==='ConditionalCheckFailedException') return null; throw error; }

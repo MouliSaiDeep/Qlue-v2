@@ -21,3 +21,6 @@
 
 # Keep annotations and generic signatures so JSON/reflection paths keep working
 -keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+
+# WebRTC VAD native JNI callbacks
+-keep class com.konovalov.vad.** { *; }

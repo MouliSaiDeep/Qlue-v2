@@ -57,7 +57,7 @@ class SpeechNoiseGate(
                 noiseSeeded = true
             } else if (rms < noiseFloorRms) {
                 noiseFloorRms = noiseFloorRms * 0.80 + rms * 0.20
-            } else if (!vadSpeech || rms <= noiseFloorRms * 2.0) {
+            } else if (!vadSpeech && rms <= noiseFloorRms * 1.8 && (speakerRms == 0.0 || rms < speakerRms * 0.30)) {
                 noiseFloorRms = (noiseFloorRms * 0.94 + rms * 0.06).coerceAtMost(0.06)
             }
         }
@@ -68,7 +68,9 @@ class SpeechNoiseGate(
         val threshold = maxOf(minSpeechRms, noiseBound, speakerBound)
         val candidateSpeech = vadSpeech && rms >= threshold
         consecutiveSpeech = if (candidateSpeech) consecutiveSpeech + 1 else 0
-        val speech = candidateSpeech && consecutiveSpeech >= onsetChunks
+        // Once the speaker has begun talking, allow a single valid speech chunk to cancel quiet timers immediately.
+        val requiredOnset = if (speakerRms > 0.0) 1 else onsetChunks
+        val speech = candidateSpeech && consecutiveSpeech >= requiredOnset
         if (speech) {
             speakerRms = if (speakerRms == 0.0) rms else speakerRms * 0.85 + rms * 0.15
         }

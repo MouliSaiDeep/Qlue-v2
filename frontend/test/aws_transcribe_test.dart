@@ -811,4 +811,22 @@ void main() {
       expect(endpoints, 1);
     },
   );
+  testWidgets(
+    'active transcript updates extend quiet timer after speaker starts even during soft speech',
+    (tester) async {
+      await start();
+      final t = transports.single;
+      pcm.chunk(speech: true);
+      t.segment('a', 'In my previous role', partial: true);
+      pcm.chunk(sequence: 1, offset: 1280, speech: false);
+      await tester.pump(const Duration(seconds: 3));
+      expect(endpoints, 0);
+      // Soft trailing speech misses local VAD, but AWS Transcribe continues emitting words.
+      t.segment('a', 'In my previous role I built distributed services', partial: true);
+      await tester.pump(const Duration(seconds: 2));
+      expect(endpoints, 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(endpoints, 1);
+    },
+  );
 }

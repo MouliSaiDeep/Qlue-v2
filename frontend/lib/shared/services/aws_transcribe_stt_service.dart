@@ -553,6 +553,16 @@ class AwsTranscribeSttService extends SttService {
         final display = _display.trim();
         if (display.isNotEmpty && display != _lastTranscriptText) {
           _lastTranscriptText = display;
+          // Active ASR progress while the speaker has already started keeps the quiet timer from cutting off soft speech.
+          if (_heard && _quiet != null) {
+            _quiet!.cancel();
+            _quiet = Timer(pause, () {
+              _cancelTimers();
+              if (isListening && !requiresRecoveryConfirmation) {
+                _endpoint?.call();
+              }
+            });
+          }
           _armStall();
         } else if (!requiresRecoveryConfirmation &&
             _stall == null &&

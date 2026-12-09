@@ -88,7 +88,8 @@ exports.handler = async (event) => {
             // Existing app versions coerce null marks to 0. Use their existing
             // error state instead of displaying a score that was not assigned.
             return {statusCode:422,body:JSON.stringify({error:'ASSESSMENT_UNAVAILABLE',
-                message:'A reliable assessment could not be produced. No score was assigned.',retryable:true,sessionId})};
+                message:'A reliable assessment could not be produced. No score was assigned.',retryable:true,sessionId,
+                feedbackRetryCount:Number(session.feedbackRetryCount)||0})};
         }
 
         // 3. Get Transcript

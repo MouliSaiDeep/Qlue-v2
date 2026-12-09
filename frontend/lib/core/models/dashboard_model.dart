@@ -56,11 +56,26 @@ class RadarData {
   RadarData({required this.data});
 
   factory RadarData.fromJson(Map<String, dynamic> json) {
-    final radar = json['radarData'] ?? {};
-    Map<String, Map<String, int>> parsed = {};
-    radar.forEach((mod, dims) {
-      parsed[mod] = Map<String, int>.from(dims);
-    });
+    final radar = json['radarData'];
+    final parsed = <String, Map<String, int>>{};
+    if (radar is Map) {
+      radar.forEach((mod, dims) {
+        if (dims is! Map) return;
+        final rawKey = mod.toString().trim().toUpperCase();
+        final modKey = rawKey == 'SELF_INTRO' ? 'INTRO' : rawKey;
+        final converted = <String, int>{};
+        dims.forEach((k, v) {
+          final parsedScore = v is num
+              ? (v.isFinite ? v.round() : null)
+              : int.tryParse(v?.toString() ?? '') ??
+                  double.tryParse(v?.toString() ?? '')?.round();
+          if (parsedScore != null) {
+            converted[k.toString()] = parsedScore.clamp(0, 100);
+          }
+        });
+        parsed[modKey] = converted;
+      });
+    }
     return RadarData(data: parsed);
   }
 
@@ -68,8 +83,19 @@ class RadarData {
     return RadarData(data: {});
   }
 
+  static String _normalizeModule(String module) {
+    final key = module.trim().toUpperCase();
+    return key == 'SELF_INTRO' ? 'INTRO' : key;
+  }
+
+  bool hasDataForModule(String module) {
+    final modKey = _normalizeModule(module);
+    final dims = data[modKey];
+    return dims != null && dims.isNotEmpty;
+  }
+
   Map<String, double> getDimensionsForModule(String module) {
-    final modKey = module.toUpperCase();
+    final modKey = _normalizeModule(module);
     if (!data.containsKey(modKey) || data[modKey]!.isEmpty) {
       // Default placeholder radar data to keep UI beautiful even when empty
       return {
