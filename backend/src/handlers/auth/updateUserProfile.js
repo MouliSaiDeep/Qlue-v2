@@ -41,13 +41,15 @@ exports.handler = async (event) => {
         };
 
         if (displayName !== undefined) {
-            updateExpression += ', displayName = :displayName';
+            updateExpression += ', displayName = :displayName, displayNameCustomized = :displayNameCustomized';
             expressionAttributeValues[':displayName'] = displayName;
+            expressionAttributeValues[':displayNameCustomized'] = true;
         }
 
         if (photoUrl !== undefined) {
-            updateExpression += ', photoUrl = :photoUrl';
+            updateExpression += ', photoUrl = :photoUrl, photoCustomized = :photoCustomized';
             expressionAttributeValues[':photoUrl'] = photoUrl;
+            expressionAttributeValues[':photoCustomized'] = true;
         }
 
         if (profession !== undefined) {

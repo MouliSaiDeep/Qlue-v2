@@ -24,7 +24,9 @@ function shape(value,rubric,answerIds,resolved=false) {
   if(!c||Object.keys(c).sort().join()!==[...fields,...(resolved?['evidence']:[])].sort().join()||!rubric.some(r=>r.id===c.criterionId)||seen.has(c.criterionId)||!answerIds.has(c.answerId))fail();
   seen.add(c.criterionId);
   const result={criterionId:c.criterionId,answerId:c.answerId,evidenceId:text(c.evidenceId,12,true),strength:text(c.strength,350,true),gap:text(c.gap,350,true),nextStep:text(c.nextStep,350,true),reason:text(c.reason,500)};
-  if(!result.nextStep&&/^(?:no (?:meaningful|significant|major) gap|none\b|not applicable\b)/i.test(result.gap))result.gap='';
+  const emptyLike=/^(?:no (?:meaningful|significant|major|specific)? ?gaps?|none\b|n\/?a\b|not applicable\b)/i;
+  if(emptyLike.test(result.gap))result.gap='';
+  if(emptyLike.test(result.nextStep))result.nextStep='';
   if(Boolean(result.gap)!==Boolean(result.nextStep)||result.reason.length<15)fail();
   if(/uncertain audio|recognition (?:error|confidence)|transcription (?:error|confidence)/i.test(result.gap))fail();
   if(resolved)result.evidence=text(c.evidence,240,true);
@@ -36,9 +38,10 @@ function repairCriterion(value,prepared,graded,index) {
  const criterion=prepared.rubric[index],answer=graded.find(a=>a.answerId===value.answerId);
  const mean=graded.reduce((sum,a)=>sum+a.levels[index],0)/graded.length;
  const anchors=require('./feedbackAssessment').rubricWithAnchors(prepared)[index].anchors;
- const gap=mean<3?anchors[Math.floor(mean)]:'';
+ const strength=mean>=3?`${criterion.label}: ${anchors[Math.floor(mean)]}`:'';
+ const gap=mean<3?anchors[Math.floor(mean)]:(mean<4?`${criterion.label} (${Math.round(mean*25)}%): ${criterion.improve}`:'');
  return {...value,
-  strength:'',gap,nextStep:gap?criterion.improve:'',reason:anchors[answer.levels[index]]};
+  strength,gap,nextStep:gap?criterion.improve:'',reason:anchors[answer.levels[index]]};
 }
 function fallbackCriterion(prepared,graded,index) {
  const answer=graded.reduce((a,b)=>b.levels[index]<a.levels[index]?b:a);
@@ -80,7 +83,11 @@ function validate(value,prepared,results) {
   const i=prepared.rubric.findIndex(r=>r.id===c.criterionId);
   if(graded.every(a=>a.levels[i]===4)){c.gap='';c.nextStep='';}
   if(c.criterionId==='clarity'&&/\b(?:filler|fillers|accent|accents|uh|umms|ahhs|hesitation|hesitations|disfluency|disfluencies)\b/i.test(c.gap+' '+c.nextStep)){c.gap='';c.nextStep='';}
-  if(graded.reduce((sum,a)=>sum+a.levels[i],0)/graded.length<3&&!c.gap)fail();
+  const mean=graded.reduce((sum,a)=>sum+a.levels[i],0)/graded.length;
+  if(mean<3&&!c.gap)fail();
+  if(mean>=3&&c.evidenceId&&!c.strength){
+   c.strength=`${prepared.rubric[i].label}: ${require('./feedbackAssessment').rubricWithAnchors(prepared)[i].anchors[Math.floor(mean)]}`;
+  }
   if(unsafeCriterion(c)){
    result.criteria[index]=fallbackCriterion(prepared,graded,i);replaced=true;
   }
@@ -116,9 +123,12 @@ function distinct(items) {
 }
 function enrich(report,coaching) {
  const byId=new Map(coaching.criteria.map(c=>[c.criterionId,c]));
- report.strengths=distinct(coaching.criteria.map(c=>c.strength));
- report.weaknesses=distinct(coaching.criteria.map(c=>c.gap));
- report.recommendations=distinct(coaching.criteria.map(c=>c.nextStep));
+ const strengths=distinct(coaching.criteria.map(c=>c.strength));
+ const weaknesses=distinct(coaching.criteria.map(c=>c.gap));
+ const recommendations=distinct(coaching.criteria.map(c=>c.nextStep));
+ report.strengths=strengths.length?strengths:report.strengths;
+ report.weaknesses=weaknesses.length?weaknesses:report.weaknesses;
+ report.recommendations=recommendations.length?recommendations:(report.weaknesses.length?report.recommendations:[]);
  report.executiveSummary=coaching.summary;
  report.scoreExplanations=report.assessment.rubric.map((r,i)=>{
   const c=byId.get(r.id);

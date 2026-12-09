@@ -238,8 +238,14 @@ class AuthProvider extends ChangeNotifier {
         _currentUser = user;
 
         if (user != null && user.emailVerified) {
-          _syncWithBackend();
-          if (ownerChanged) fetchProfileData();
+          final capturedUid = user.uid;
+          _syncWithBackend().whenComplete(() {
+            if (!_disposed &&
+                ownerChanged &&
+                _currentUser?.uid == capturedUid) {
+              fetchProfileData();
+            }
+          });
         }
 
         if (_isInitializing) {
@@ -653,11 +659,15 @@ class AuthProvider extends ChangeNotifier {
       if (name != null) _displayName = name;
       notifyListeners();
 
-      // 2. Update Firebase if needed
-      if (name != null) await user.updateDisplayName(name);
-      if (imageUrl != null &&
-          (imageUrl.startsWith('http') || imageUrl.startsWith('https'))) {
-        await user.updatePhotoURL(imageUrl);
+      // 2. Best-effort Firebase profile sync (never abort backend DP/name updates if provider rejects URL)
+      try {
+        if (name != null) await user.updateDisplayName(name);
+        if (imageUrl != null &&
+            (imageUrl.startsWith('http') || imageUrl.startsWith('https'))) {
+          await user.updatePhotoURL(imageUrl);
+        }
+      } catch (e) {
+        debugPrint("Firebase profile mirror skipped: $e");
       }
 
       // 3. Update Backend
@@ -673,9 +683,13 @@ class AuthProvider extends ChangeNotifier {
       await _api.put(ApiConstants.authProfile, data: updateData);
       if (_currentUser?.uid != owner || _auth.currentUser?.uid != owner) return;
 
-      await user.reload();
-      if (_currentUser?.uid != owner || _auth.currentUser?.uid != owner) return;
-      _currentUser = _auth.currentUser;
+      try {
+        await user.reload();
+        if (_currentUser?.uid != owner || _auth.currentUser?.uid != owner) return;
+        _currentUser = _auth.currentUser;
+      } catch (e) {
+        debugPrint("Firebase reload skipped: $e");
+      }
       notifyListeners();
     } catch (e) {
       if (_currentUser?.uid != owner) return;

@@ -93,6 +93,37 @@ describe('syncUser handler', () => {
     }));
   });
 
+  it('should preserve customized photoUrl and displayName instead of overwriting with Gmail defaults', async () => {
+    const event = {
+      requestContext: {
+        authorizer: { uid: 'test-uid' }
+      }
+    };
+
+    firebase.getAuth.mockResolvedValue({
+      getUser: jest.fn().mockResolvedValue({
+        email: 'test@example.com',
+        displayName: 'Gmail Name',
+        photoURL: 'https://lh3.googleusercontent.com/gmail.jpg',
+        providerData: [{ providerId: 'google.com' }]
+      })
+    });
+
+    getUserById.mockResolvedValue({
+      userId: 'test-uid',
+      email: 'test@example.com',
+      displayName: 'Custom Name',
+      displayNameCustomized: true,
+      photoUrl: 'https://api.dicebear.com/7.x/avataaars/png?seed=Felix',
+      photoCustomized: true
+    });
+
+    const result = await handler(event);
+    expect(result.statusCode).toBe(200);
+    expect(saveUser).not.toHaveBeenCalled();
+    expect(JSON.parse(result.body).user.photoUrl).toBe('https://api.dicebear.com/7.x/avataaars/png?seed=Felix');
+  });
+
   it('should return 500 on error', async () => {
     const event = {
       requestContext: {

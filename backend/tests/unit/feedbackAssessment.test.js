@@ -176,9 +176,10 @@ test('missing accepted USER or AI context fails closed instead of borrowing the 
  expect(()=>a.pairs({rows:[{eventId:'a',speaker:'AI',text:'Follow-up'}],answers:[{answerId:'a',questionId:'a'}]})).toThrow('MISSING_ANSWER_PAIR');
 });
 
-test('prompt allocates generous max_tokens headroom for reasoning plus structured JSON',()=>{
+test('prompt allocates generous max_tokens headroom and requires compact single-line JSON',()=>{
  const single=a.prompt(prepare());
  const multi=a.prompt(prepare({answerPairs:[pair('a1'),pair('a2'),pair('a3')]}));
  expect(single.max_tokens).toBeGreaterThanOrEqual(6000);
  expect(multi.max_tokens).toBeGreaterThan(single.max_tokens);
+ expect(single.system).toContain('compact minified single-line JSON');
 });

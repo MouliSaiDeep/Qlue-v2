@@ -39,10 +39,10 @@ exports.handler = async (event) => {
         } else {
             // Update existing user if necessary (e.g. name changed in Firebase)
             const updates = {};
-            if (firebaseUser.displayName && firebaseUser.displayName !== user.displayName) {
+            if (firebaseUser.displayName && !user.displayNameCustomized && firebaseUser.displayName !== user.displayName) {
                 updates.displayName = firebaseUser.displayName;
             }
-            if (firebaseUser.photoURL && firebaseUser.photoURL !== user.photoUrl) {
+            if (firebaseUser.photoURL && !user.photoCustomized && firebaseUser.photoURL !== user.photoUrl) {
                 updates.photoUrl = firebaseUser.photoURL;
             }
             

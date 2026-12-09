@@ -57,3 +57,23 @@ test('fully met criteria do not manufacture leadership requirements or gaps to f
  const r=a.report(p,a.validate(JSON.stringify(o),p));expect(r.weaknesses).toEqual([]);expect(r.recommendations).toEqual([]);
  expect(r.executiveSummary).not.toContain('result of');
 });
+
+test('fallback coaching retains criterion strengths and polish guidance instead of wiping report lists empty',()=>{
+ const p=prepare(),o=output();
+ o.answers[1].levels=[4,4,3,4];
+ o.coaching.summary='too short';
+ const r=a.report(p,a.validate(JSON.stringify(o),p,{requireCoaching:true}));
+ expect(r.strengths.length).toBeGreaterThan(0);
+ expect(r.weaknesses.length).toBeGreaterThan(0);
+ expect(r.recommendations.length).toBeGreaterThan(0);
+});
+
+test('none and N/A filler in unused gap/nextStep fields normalizes cleanly',()=>{
+ const p=prepare(),o=output();
+ o.answers[1].levels=[4,4,4,4];
+ o.coaching.criteria[0].gap='';
+ o.coaching.criteria[0].nextStep='None';
+ const validated=c.validate(o.coaching,p,a.validate(JSON.stringify({answers:o.answers}),p));
+ expect(validated.criteria[0].gap).toBe('');
+ expect(validated.criteria[0].nextStep).toBe('');
+});

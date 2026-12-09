@@ -1,8 +1,10 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:feather_icons/feather_icons.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:go_router/go_router.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -186,10 +188,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
               itemCount: avatars.length,
               itemBuilder: (ctx, idx) => GestureDetector(
-                onTap: () {
-                  auth.updateUserProfile(imageUrl: avatars[idx]);
-                  Navigator.pop(context);
-                  Notify.success(context, "Avatar updated!");
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  try {
+                    await auth.updateUserProfile(imageUrl: avatars[idx]);
+                    if (mounted) Notify.success(context, "Avatar updated!");
+                  } catch (_) {
+                    if (mounted) {
+                      Notify.error(context, "Could not save selected avatar.");
+                    }
+                  }
                 },
                 child: Container(
                   decoration: BoxDecoration(
@@ -241,7 +249,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 "https://ui-avatars.com/api/?name=${auth.displayName}&background=random",
           );
         } else if (file.path != null) {
-          await auth.updateUserProfile(imageUrl: file.path);
+          final docsDir = await getApplicationDocumentsDirectory();
+          try {
+            await for (final entity in docsDir.list()) {
+              if (entity is File &&
+                  entity.path.split(Platform.pathSeparator).last.startsWith('profile_avatar_')) {
+                await entity.delete();
+              }
+            }
+          } catch (_) {}
+          final ext = (file.extension ?? 'jpg').toLowerCase();
+          final targetPath =
+              '${docsDir.path}${Platform.pathSeparator}profile_avatar_${DateTime.now().millisecondsSinceEpoch}.$ext';
+          final savedFile = await File(file.path!).copy(targetPath);
+          await auth.updateUserProfile(imageUrl: savedFile.path);
           if (mounted) Notify.success(context, "Profile picture updated!");
         }
       }
@@ -788,7 +809,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _showEditDetailSheet(
     String title,
     String currentVal,
-    Function(String) onSave,
+    Future<void> Function(String) onSave,
   ) {
     final t = AppThemeColors.of(context);
     _detailController.text = currentVal;
@@ -827,10 +848,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
               AppButton(
                 label: 'Save Changes',
                 borderRadius: 14,
-                onTap: () {
-                  onSave(_detailController.text.trim());
+                onTap: () async {
+                  final next = _detailController.text.trim();
+                  if (title == 'Name' && next.isEmpty) {
+                    Notify.error(context, 'Name cannot be empty.');
+                    return;
+                  }
                   Navigator.pop(ctx);
-                  Notify.success(context, '$title updated!');
+                  try {
+                    await onSave(next);
+                    if (mounted) Notify.success(context, '$title updated!');
+                  } catch (_) {
+                    if (mounted) Notify.error(context, 'Failed to update $title.');
+                  }
                 },
               ),
             ],
@@ -1161,9 +1191,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             onTap: () => _showEditDetailSheet(
                               "Name",
                               auth.displayName,
-                              (v) {
-                                auth.updateUserProfile(name: v);
-                              },
+                              (v) => auth.updateUserProfile(name: v),
                             ),
                             child: Row(
                               children: [
