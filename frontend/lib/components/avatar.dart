@@ -1,15 +1,11 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'dart:io';
 
-class Avatar extends StatelessWidget {
-  final String? imageUrl;
-  final String? name; // Added to support letter avatars
-  final double size;
-  final double borderRadius;
-  final bool isCircle;
-  final Border? border;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 
+import '../core/theme.dart';
+
+class Avatar extends StatelessWidget {
   const Avatar({
     super.key,
     this.imageUrl,
@@ -20,94 +16,90 @@ class Avatar extends StatelessWidget {
     this.border,
   });
 
+  final String? imageUrl;
+  final String? name;
+  final double size;
+  final double borderRadius;
+  final bool isCircle;
+  final Border? border;
+
+  static final _nameWord = RegExp(r'^\p{L}', unicode: true);
+  static final _whitespace = RegExp(r'\s+');
+
+  String get _initials {
+    final words = (name ?? '').split(_whitespace).where(_nameWord.hasMatch);
+    if (words.isEmpty) return '';
+    return [words.first, if (words.length > 1) words.last]
+        .map((word) => word.characters.first.toUpperCase().characters.first)
+        .join();
+  }
+
   @override
   Widget build(BuildContext context) {
-    Widget imageWidget;
-    
-    // Default widget to use when an image fails to load
-    Widget errorWidget = Icon(Icons.sentiment_satisfied_alt, size: size * 0.6, color: Colors.white);
+    final colors =
+        context
+            .dependOnInheritedWidgetOfExactType<AppThemeColorsProvider>()
+            ?.colors ??
+        (Theme.of(context).brightness == Brightness.dark
+            ? AppThemeColors.dark
+            : AppThemeColors.light);
+    final foreground = colors.isDark ? colors.text : colors.primaryDark;
+    final initials = _initials;
+    final placeholder = ColoredBox(
+      color: colors.isDark ? colors.bgTertiary : colors.primaryMuted,
+      child: Center(
+        child: initials.isEmpty
+            ? Icon(
+                Icons.person_outline_rounded,
+                size: size * 0.52,
+                color: foreground,
+              )
+            : Text(
+                initials,
+                maxLines: 1,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: size * 0.34,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+      ),
+    );
 
-    if (imageUrl != null && imageUrl!.isNotEmpty) {
-      if (imageUrl!.startsWith('http') || imageUrl!.startsWith('https')) {
-        imageWidget = Image.network(
-          imageUrl!,
-          fit: BoxFit.cover,
-          width: size,
-          height: size,
-          errorBuilder: (context, error, stackTrace) => Container(
-            color: const Color(0xFF7C3AED),
-            width: size,
-            height: size,
-            child: Center(child: errorWidget),
-          ),
-        );
-      } else if (!kIsWeb && (imageUrl!.startsWith('/') || (imageUrl!.length > 1 && imageUrl![1] == ':'))) {
-        imageWidget = Image.file(
-          File(imageUrl!),
-          fit: BoxFit.cover,
-          width: size,
-          height: size,
-          errorBuilder: (context, error, stackTrace) => Container(
-            color: const Color(0xFF7C3AED),
-            width: size,
-            height: size,
-            child: Center(child: errorWidget),
-          ),
-        );
-      } else if (!kIsWeb) {
-        imageWidget = Image.file(
-          File(imageUrl!),
-          fit: BoxFit.cover,
-          width: size,
-          height: size,
-          errorBuilder: (context, error, stackTrace) => Container(
-            color: const Color(0xFF7C3AED),
-            width: size,
-            height: size,
-            child: Center(child: errorWidget),
-          ),
-        );
-      } else {
-        // Web fallback
-        imageWidget = Image.network(
-          "https://ui-avatars.com/api/?name=${name ?? 'User'}&background=random&color=fff&size=256",
-          fit: BoxFit.cover,
-          width: size,
-          height: size,
-          errorBuilder: (context, error, stackTrace) => Container(
-            color: const Color(0xFF7C3AED),
-            width: size,
-            height: size,
-            child: Center(child: errorWidget),
-          ),
-        );
-      }
-    } else {
-      // Default: Dynamic Letter Avatar
-      imageWidget = Image.network(
-        "https://ui-avatars.com/api/?name=${name ?? 'User'}&background=7C3AED&color=fff&size=256",
-        fit: BoxFit.cover,
+    final source = imageUrl?.trim() ?? '';
+    final scheme = Uri.tryParse(source)?.scheme;
+    final ImageProvider? image = switch (scheme) {
+      'http' || 'https' => NetworkImage(source),
+      _ when !kIsWeb && source.isNotEmpty => FileImage(File(source)),
+      _ => null,
+    };
+
+    return Semantics(
+      image: true,
+      label: 'Profile picture',
+      excludeSemantics: true,
+      child: Container(
         width: size,
         height: size,
-        errorBuilder: (context, error, stackTrace) => Container(
-          color: const Color(0xFF7C3AED),
-          width: size,
-          height: size,
-          child: Center(child: errorWidget),
+        decoration: BoxDecoration(
+          shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
+          borderRadius: isCircle ? null : BorderRadius.circular(borderRadius),
+          border: border,
         ),
-      );
-    }
-
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: isCircle ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: isCircle ? null : BorderRadius.circular(borderRadius),
-        border: border,
+        clipBehavior: Clip.antiAlias,
+        child: image == null
+            ? placeholder
+            : Image(
+                image: image,
+                fit: BoxFit.cover,
+                frameBuilder: (_, child, frame, wasSynchronouslyLoaded) =>
+                    frame == null && !wasSynchronouslyLoaded
+                    ? placeholder
+                    : child,
+                errorBuilder: (_, _, _) => placeholder,
+              ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: imageWidget,
     );
   }
 }

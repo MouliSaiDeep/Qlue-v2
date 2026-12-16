@@ -1,5 +1,5 @@
 const firebase = require('../../lib/firebase');
-const { saveUser, getUserById } = require('../../models/user');
+const { saveUser, getUserById, syncFirebaseProfile } = require('../../models/user');
 
 /**
  * AWS Lambda Handler: POST /auth/sync
@@ -47,16 +47,17 @@ exports.handler = async (event) => {
             }
             
             if (Object.keys(updates).length > 0) {
-                user = { ...user, ...updates };
-                await saveUser(user);
+                user = await syncFirebaseProfile(uid, updates);
+                if (!user) return {statusCode: 404, body: JSON.stringify({error: 'USER_NOT_FOUND'})};
             }
         }
 
+        const {jdMatchSession, jdMatchPending, jdMatchError, ...profile} = user;
         return {
             statusCode: 200,
             body: JSON.stringify({
                 message: "User sync successful",
-                user,
+                user: profile,
                 isNewUser
             })
         };

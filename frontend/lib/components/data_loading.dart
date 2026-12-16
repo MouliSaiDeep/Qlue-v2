@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../core/network/connection_failure.dart';
 import '../core/theme.dart';
+import 'illustrated_state.dart';
 
 /// Static placeholders reserve the existing card geometry without animation,
 /// network assets, or fabricated scores and interview content.
@@ -84,6 +86,16 @@ class DataLoadError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (message == noConnectionMessage) {
+      return IllustratedState(
+        asset: 'assets/images/offline_mascot.webp',
+        title: noConnectionMessage,
+        description: 'Check your Wi-Fi or mobile data and try again.',
+        actionLabel: 'Try again',
+        actionIcon: Icons.refresh,
+        onAction: onRetry,
+      );
+    }
     final t = AppThemeColors.of(context);
     return Padding(
       padding: const EdgeInsets.all(24),

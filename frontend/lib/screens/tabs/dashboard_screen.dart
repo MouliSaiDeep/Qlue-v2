@@ -2,9 +2,11 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:frontend/components/glass_card.dart';
 import 'package:frontend/components/glass_controls.dart';
+import 'package:frontend/components/illustrated_state.dart';
 import 'package:frontend/components/premium_flip_card.dart';
 import 'package:frontend/components/spectral_background.dart';
 import 'package:frontend/components/spider_chart.dart';
+import 'package:frontend/components/start_interview_prompt.dart';
 import 'package:frontend/core/models/dashboard_model.dart';
 import 'package:provider/provider.dart';
 import 'package:feather_icons/feather_icons.dart';
@@ -42,7 +44,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      context.read<DashboardProvider>().fetchDashboardData();
+      context.read<DashboardProvider>().refreshNow();
 
       // Fix #28: Ensure any hanging interview sessions are terminated on dashboard entry
       final interviewProvider = context.read<InterviewProvider>();
@@ -77,8 +79,17 @@ class _DashboardScreenState extends State<DashboardScreen>
     final hPad = Responsive.pagePadding(context);
 
     context.select<DashboardProvider, Object>(
-      (p) =>
-          (p.summary, p.radarData, p.recentHistory, p.hasLoadedOnce, p.error),
+      (p) => (
+        p.summary,
+        p.hasLoadedOnce,
+        p.error,
+        p.radarData,
+        p.isRadarLoading,
+        p.radarError,
+        p.recentHistory,
+        p.isRecentLoading,
+        p.recentError,
+      ),
     );
     final dashboard = context.read<DashboardProvider>();
     final summary = dashboard.summary;
@@ -104,11 +115,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             // EMPTY STATE: new users see a prompt instead of blank stats.
             // Once at least one interview exists, the original design renders.
             if (!dashboard.hasLoadedOnce && dashboard.error != null)
-              SliverFillRemaining(
-                hasScrollBody: false,
+              CenteredStateSliver(
+                bottomPadding: 72 + bottomPadding,
                 child: DataLoadError(
                   message: dashboard.error!,
-                  onRetry: () => dashboard.fetchDashboardData(),
+                  onRetry: dashboard.loadSummary,
                 ),
               )
             else if (!dashboard.hasLoadedOnce)
@@ -119,9 +130,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               )
             else if (total == 0)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _buildEmptyState(t, bottomPadding),
+              const StartInterviewPrompt(
+                description:
+                    'Choose a practice module to start tracking your progress.',
               )
             else ...[
               // OVERALL PERFORMANCE & MINI STATS
@@ -168,8 +179,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                           crossAxisCount: 2,
                           mainAxisSpacing: 12,
                           crossAxisSpacing: 12,
-                          mainAxisExtent:
-                              Responsive.dp(context, 96).clamp(88.0, 118.0),
+                          mainAxisExtent: Responsive.dp(
+                            context,
+                            96,
+                          ).clamp(88.0, 118.0),
                         ),
                         children: [
                           PremiumFlipCard(
@@ -268,42 +281,51 @@ class _DashboardScreenState extends State<DashboardScreen>
                           ],
                         ),
                         const SizedBox(height: 20),
-                        LayoutBuilder(
-                          builder: (context, constraints) {
-                            final chartSize = (constraints.maxWidth * 0.62)
-                                .clamp(150.0, 240.0);
-                            bool reduceMotion = false;
-                            try {
-                              reduceMotion = context
-                                  .watch<AppearanceProvider>()
-                                  .reduceMotion;
-                            } catch (_) {}
-                            return Center(
-                              child: SpiderChart(
-                                data: dashboard.radarData.getDimensionsForModule(
-                                  _selectedRadar,
+                        if (dashboard.isRadarLoading)
+                          const LinearProgressIndicator(
+                            semanticsLabel: 'Loading performance radar',
+                          )
+                        else if (dashboard.radarError case final error?)
+                          _sectionError(t, error, dashboard.loadRadar)
+                        else ...[
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final chartSize = (constraints.maxWidth * 0.62)
+                                  .clamp(150.0, 240.0);
+                              bool reduceMotion = false;
+                              try {
+                                reduceMotion = context
+                                    .watch<AppearanceProvider>()
+                                    .reduceMotion;
+                              } catch (_) {}
+                              return Center(
+                                child: SpiderChart(
+                                  data: dashboard.radarData
+                                      .getDimensionsForModule(_selectedRadar),
+                                  maxValue: 1.0,
+                                  size: chartSize,
+                                  reduceMotion: reduceMotion,
                                 ),
-                                maxValue: 1.0,
-                                size: chartSize,
-                                reduceMotion: reduceMotion,
-                              ),
-                            );
-                          },
-                        ),
-                        if (!dashboard.radarData.hasDataForModule(_selectedRadar))
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: Center(
-                              child: Text(
-                                "Complete an interview with feedback to plot scores here.",
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: Responsive.sp(context, 11),
-                                  color: t.textSecondary,
+                              );
+                            },
+                          ),
+                          if (!dashboard.radarData.hasDataForModule(
+                            _selectedRadar,
+                          ))
+                            Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Center(
+                                child: Text(
+                                  "Complete an interview with feedback to plot scores here.",
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: Responsive.sp(context, 11),
+                                    color: t.textSecondary,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                        ],
                         const SizedBox(height: 10),
                       ],
                     ),
@@ -336,7 +358,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                               "To Improve",
                               summary.improvements.isNotEmpty
                                   ? summary.improvements.toList()
-                                  : ["Complete an interview", "to see insights"],
+                                  : [
+                                      "Complete an interview",
+                                      "to see insights",
+                                    ],
                               FeatherIcons.trendingUp,
                               t.warning,
                             ),
@@ -367,7 +392,10 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   "To Improve",
                                   summary.improvements.isNotEmpty
                                       ? summary.improvements.toList()
-                                      : ["Complete an interview", "to see insights"],
+                                      : [
+                                          "Complete an interview",
+                                          "to see insights",
+                                        ],
                                   FeatherIcons.trendingUp,
                                   t.warning,
                                 ),
@@ -458,10 +486,21 @@ class _DashboardScreenState extends State<DashboardScreen>
                   right: 24,
                   bottom: bottomPadding + 100,
                 ),
-                sliver: sessions.isEmpty
-                    // Diagnosable fallback instead of a silent blank: if this
-                    // shows while sessions exist, the history fetch is the
-                    // problem, not the rendering.
+                sliver: dashboard.isRecentLoading
+                    ? const SliverToBoxAdapter(
+                        child: LinearProgressIndicator(
+                          semanticsLabel: 'Loading recent activity',
+                        ),
+                      )
+                    : dashboard.recentError != null
+                    ? SliverToBoxAdapter(
+                        child: _sectionError(
+                          t,
+                          dashboard.recentError!,
+                          dashboard.loadRecent,
+                        ),
+                      )
+                    : sessions.isEmpty
                     ? SliverToBoxAdapter(
                         child: Container(
                           padding: const EdgeInsets.all(16),
@@ -495,6 +534,15 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
+  Widget _sectionError(AppThemeColors t, String message, VoidCallback retry) =>
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(message, style: TextStyle(color: t.textSecondary, fontSize: 13)),
+          TextButton(onPressed: retry, child: const Text('Retry')),
+        ],
+      );
+
   Widget _buildHeader(AppThemeColors t, double topPadding, AuthProvider auth) {
     final hasUnread = context.select<NotificationInboxProvider?, bool>(
       (inbox) => inbox?.hasUnread ?? false,
@@ -513,6 +561,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               onTap: () => context.push('/profile'),
               child: Avatar(
                 imageUrl: auth.profileImageUrl,
+                name: auth.displayName,
                 size: 44,
                 isCircle: true,
                 border: Border.all(
@@ -562,81 +611,6 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEmptyState(AppThemeColors t, double bottomPadding) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 24,
-        right: 24,
-        bottom: bottomPadding + 100,
-      ),
-      child: Center(
-        child: GlassCard(
-          hasMetallicBorder: true,
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 40),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 72,
-                height: 72,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: t.primary.withValues(alpha: 0.1),
-                  border: Border.all(color: t.primary.withValues(alpha: 0.25)),
-                ),
-                child: Center(
-                  child: Icon(
-                    FeatherIcons.barChart2,
-                    size: 30,
-                    color: t.primary,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                "No Stats Yet",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: t.text,
-                  letterSpacing: -0.5,
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                "Attend an interview to view your\nperformance stats here.",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: t.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: 28),
-              AppButton(
-                onTap: () => context.go('/practice'),
-                expand: false,
-                height: 48,
-                borderRadius: 16,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 28),
-                  child: Text(
-                    "Start an Interview",
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
         ),
       ),
     );

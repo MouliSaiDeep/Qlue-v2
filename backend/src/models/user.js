@@ -3,7 +3,7 @@ const { get, put, update } = require('../lib/dynamodb');
 const USERS_TABLE = process.env.USERS_TABLE || 'qlue-users';
 
 /**
- * Creates or updates a user profile record.
+ * Creates a user profile without replacing a record created by another login.
  */
 async function saveUser(user) {
     const item = {
@@ -12,7 +12,11 @@ async function saveUser(user) {
     };
     if (!item.createdAt) item.createdAt = new Date().toISOString();
     
-    const res = await put(USERS_TABLE, item);
+    const res = await put(USERS_TABLE, item, {condition: 'attribute_not_exists(userId)'});
+    if (res.error?.name === 'ConditionalCheckFailedException') {
+        const existing = await getUserById(user.userId);
+        if (existing && !['DELETING', 'DELETED'].includes(existing.accountStatus)) return {success: true};
+    }
     if (!res.success) {
         throw new Error(`Failed to save user: ${res.error?.message || 'Unknown error'}`);
     }
@@ -28,6 +32,28 @@ async function getUserById(userId) {
         throw new Error(`Failed to get user: ${res.error?.message || 'Unknown error'}`);
     }
     return res.data || null;
+}
+
+async function syncFirebaseProfile(userId, {displayName, photoUrl}) {
+    const changes = ['updatedAt = :at'];
+    const conditions = [];
+    const values = {':at': new Date().toISOString(), ':custom': true};
+    if (displayName !== undefined) {
+        changes.push('displayName = :name');
+        conditions.push('(attribute_not_exists(displayNameCustomized) OR displayNameCustomized <> :custom)');
+        values[':name'] = displayName;
+    }
+    if (photoUrl !== undefined) {
+        changes.push('photoUrl = :photo');
+        conditions.push('(attribute_not_exists(photoCustomized) OR photoCustomized <> :custom)');
+        values[':photo'] = photoUrl;
+    }
+    if (!conditions.length) return getUserById(userId);
+    const result = await update(USERS_TABLE, {userId}, `SET ${changes.join(', ')}`, values,
+        null, {condition: conditions.join(' AND ')});
+    if (result.error?.name === 'ConditionalCheckFailedException') return getUserById(userId);
+    if (!result.success) throw new Error('Could not sync Firebase profile fields');
+    return result.data;
 }
 
 /**
@@ -158,6 +184,7 @@ async function beginAccountDeletion(userId) {
 module.exports = {
     saveUser,
     getUserById,
+    syncFirebaseProfile,
     setActiveResumeId,
     saveJdAnalysis,
     saveWebsiteScrape,

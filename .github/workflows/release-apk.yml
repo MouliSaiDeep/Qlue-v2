@@ -81,8 +81,6 @@ jobs:
   build-release-apk:
     needs: [verify]
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     defaults:
       run:
         # The Flutter project lives in frontend/, not the repo root, so every
@@ -229,17 +227,59 @@ jobs:
             frontend/build/app/outputs/flutter-apk/Qlue-manifest.json
           if-no-files-found: error
 
+  deploy-jd-backend:
+    if: github.ref_name == 'v1.0.18'
+    needs: [build-release-apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: qlue-dev-backend-deployment
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Confirm release commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Assume the existing GitHub deployment role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-deploy-role
+          aws-region: us-east-1
+      - name: Deploy and verify the JD session migration
+        run: python3 audit/deploy-jd-release.py
+
+  publish-release:
+    if: >-
+      !cancelled() && needs.build-release-apk.result == 'success' &&
+      (needs.deploy-jd-backend.result == 'success' ||
+       (github.ref_name != 'v1.0.18' && needs.deploy-jd-backend.result == 'skipped'))
+    needs: [build-release-apk, deploy-jd-backend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Qlue-${{ github.ref_name }}
+          path: release-assets
       - name: Publish GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
           REPOSITORY: ${{ github.repository }}
         run: |
-          cd ..
           if gh release view "$TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG already exists; retaining its published APK."
             exit 0
           fi
-          gh release create "$TAG" frontend/build/app/outputs/flutter-apk/Qlue.apk frontend/build/app/outputs/flutter-apk/Qlue-manifest.json \
+          gh release create "$TAG" release-assets/Qlue.apk release-assets/Qlue-manifest.json \
             --repo "$REPOSITORY" --verify-tag --title "Qlue ${TAG#v}" \
             --notes-file "releases/${TAG#v}.md" --latest

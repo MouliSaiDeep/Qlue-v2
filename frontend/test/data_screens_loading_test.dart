@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
 import 'package:frontend/components/data_loading.dart';
+import 'package:frontend/components/start_interview_prompt.dart';
 import 'package:frontend/context/auth_provider.dart';
 import 'package:frontend/context/dashboard_provider.dart';
 import 'package:frontend/context/resume_provider.dart';
@@ -44,6 +47,7 @@ void main() {
     Widget screen, {
     DashboardProvider? dashboard,
     ResumeProvider? resumes,
+    GoRouter? router,
   }) => AppThemeColorsProvider(
     colors: AppThemeColors.dark,
     child: MultiProvider(
@@ -55,27 +59,53 @@ void main() {
         if (resumes != null)
           ChangeNotifierProvider<ResumeProvider>.value(value: resumes),
       ],
-      child: MaterialApp(home: screen),
+      child: router == null
+          ? MaterialApp(home: screen)
+          : MaterialApp.router(routerConfig: router),
     ),
   );
 
   testWidgets(
-    'direct history entry resolves skeleton without dashboard fetch',
+    'empty history invites the user to start an interview from Practice',
     (tester) async {
       await mockNetworkImagesFor(() async {
         final api = MockDataApi();
         final gate = Completer<List<SessionModel>>();
         when(() => api.getHistory()).thenAnswer((_) => gate.future);
         final provider = DashboardProvider(apiService: api);
+        final router = GoRouter(
+          routes: [
+            GoRoute(path: '/', builder: (_, _) => const HistoryScreen()),
+            GoRoute(
+              path: '/practice',
+              builder: (_, _) => const Scaffold(body: Text('Practice modules')),
+            ),
+          ],
+        );
+        addTearDown(router.dispose);
         await tester.pumpWidget(
-          wrap(const HistoryScreen(), dashboard: provider),
+          wrap(const HistoryScreen(), dashboard: provider, router: router),
         );
         expect(find.byType(DataLoadingSkeleton), findsOneWidget);
-        expect(find.text('No Interviews Yet'), findsNothing);
+        expect(find.byType(StartInterviewPrompt), findsNothing);
         gate.complete([]);
         await tester.pumpAndSettle();
         expect(find.byType(DataLoadingSkeleton), findsNothing);
-        expect(find.text('No Interviews Yet'), findsOneWidget);
+        final prompt = find.byType(StartInterviewPrompt);
+        expect(find.text('Ready for your first interview?'), findsOneWidget);
+        final artwork = find.descendant(
+          of: prompt,
+          matching: find.byType(Image),
+        );
+        expect(
+          (tester.widget<Image>(artwork).image as AssetImage).assetName,
+          'assets/images/interview_invite_mascot.webp',
+        );
+        final start = find.text('Start an Interview');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(find.text('Practice modules'), findsOneWidget);
         expect(provider.hasLoadedOnce, isFalse);
         verifyNever(() => api.getSummary());
         expect(tester.takeException(), isNull);
@@ -85,41 +115,48 @@ void main() {
     },
   );
 
-  testWidgets(
-    'first history error shows retry and preserves empty-state recovery',
-    (tester) async {
-      await mockNetworkImagesFor(() async {
-        final api = MockDataApi();
-        when(
-          () => api.getHistory(),
-        ).thenThrow(StateError('synthetic read failure'));
-        final provider = DashboardProvider(apiService: api);
-        await tester.pumpWidget(
-          wrap(const HistoryScreen(), dashboard: provider),
-        );
-        await tester.pumpAndSettle();
-        expect(find.byType(DataLoadError), findsOneWidget);
-        expect(find.byType(DataLoadingSkeleton), findsNothing);
-        when(() => api.getHistory()).thenAnswer((_) async => []);
-        await tester.tap(find.text('Retry'));
-        await tester.pumpAndSettle();
-        expect(find.text('No Interviews Yet'), findsOneWidget);
-        verify(() => api.getHistory()).called(2);
-        expect(tester.takeException(), isNull);
-        await tester.pumpWidget(const SizedBox());
-        provider.dispose();
-      });
-    },
-  );
+  testWidgets('history server error shows generic retry and recovers', (
+    tester,
+  ) async {
+    await mockNetworkImagesFor(() async {
+      final api = MockDataApi();
+      when(() => api.getHistory()).thenThrow(
+        DioException.badResponse(
+          statusCode: 503,
+          requestOptions: RequestOptions(),
+          response: Response(requestOptions: RequestOptions(), statusCode: 503),
+        ),
+      );
+      final provider = DashboardProvider(apiService: api);
+      await tester.pumpWidget(wrap(const HistoryScreen(), dashboard: provider));
+      await tester.pumpAndSettle();
+      expect(find.byType(DataLoadError), findsOneWidget);
+      expect(find.byType(DataLoadingSkeleton), findsNothing);
+      expect(find.text('No connection'), findsNothing);
+      when(() => api.getHistory()).thenAnswer((_) async => []);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StartInterviewPrompt), findsOneWidget);
+      verify(() => api.getHistory()).called(2);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      provider.dispose();
+    });
+  });
 
   testWidgets(
-    'first dashboard error ends waiting and retry reveals loaded state',
+    'dashboard connection failure shows offline artwork and retries',
     (tester) async {
       await mockNetworkImagesFor(() async {
+        await tester.binding.setSurfaceSize(const Size(320, 568));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
         final api = MockDataApi();
-        when(
-          () => api.getSummary(),
-        ).thenThrow(StateError('synthetic read failure'));
+        when(() => api.getSummary()).thenAnswer(
+          (_) async => throw DioException.connectionError(
+            requestOptions: RequestOptions(),
+            reason: 'network is unreachable',
+          ),
+        );
         when(
           () => api.getModuleStats(),
         ).thenAnswer((_) async => RadarData.initial());
@@ -130,16 +167,75 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.byType(DataLoadError), findsOneWidget);
+        expect(find.text('No connection'), findsOneWidget);
+        expect(find.byType(StartInterviewPrompt), findsNothing);
+        expect(find.text('Retry'), findsNothing);
+        final mascot = find.descendant(
+          of: find.byType(DataLoadError),
+          matching: find.byType(Image),
+        );
+        expect(
+          (tester.widget<Image>(mascot).image as AssetImage).assetName,
+          'assets/images/offline_mascot.webp',
+        );
         when(
           () => api.getSummary(),
         ).thenAnswer((_) async => DashboardSummary.initial());
-        await tester.tap(find.text('Retry'));
+        final retry = find.text('Try again');
+        await tester.ensureVisible(retry);
+        await tester.tap(retry);
         await tester.pumpAndSettle();
         expect(provider.hasLoadedOnce, isTrue);
         expect(find.byType(DataLoadError), findsNothing);
         expect(find.byType(DataLoadingSkeleton), findsNothing);
+        expect(find.byType(StartInterviewPrompt), findsOneWidget);
+        await tester.ensureVisible(find.text('Start an Interview'));
+        expect(find.text('Start an Interview').hitTestable(), findsOneWidget);
         verify(() => api.getSummary()).called(2);
         expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        provider.dispose();
+      });
+    },
+  );
+
+  testWidgets(
+    'dashboard shows summary while radar and activity are still loading',
+    (tester) async {
+      await mockNetworkImagesFor(() async {
+        final api = MockDataApi();
+        final radar = Completer<RadarData>();
+        final activity = Completer<List<SessionModel>>();
+        when(() => api.getSummary()).thenAnswer(
+          (_) async => DashboardSummary(
+            totalSessions: 1,
+            completedSessions: 1,
+            averageScore: 80,
+            bestScore: 85,
+            moduleBreakdown: {'JD': 1},
+            bestScoreByModule: {'JD': 85},
+          ),
+        );
+        when(() => api.getModuleStats()).thenAnswer((_) => radar.future);
+        when(() => api.getHistory(limit: 5)).thenAnswer((_) => activity.future);
+        final provider = DashboardProvider(apiService: api);
+        await tester.pumpWidget(
+          wrap(const DashboardScreen(), dashboard: provider),
+        );
+        await tester.pump();
+        expect(provider.hasLoadedOnce, isTrue);
+        expect(provider.isRadarLoading, isTrue);
+        expect(provider.isRecentLoading, isTrue);
+        expect(find.text('Modules Overview').hitTestable(), findsOneWidget);
+        expect(find.byType(DataLoadingSkeleton), findsNothing);
+
+        radar.completeError(StateError('Radar unavailable'));
+        activity.complete([]);
+        await tester.pumpAndSettle();
+        expect(provider.radarError, 'Could not load the performance radar.');
+        expect(provider.recentError, isNull);
+        expect(provider.error, isNull);
+        expect(find.text('Modules Overview').hitTestable(), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
         provider.dispose();
       });

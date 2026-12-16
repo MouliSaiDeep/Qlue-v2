@@ -358,6 +358,12 @@ void main() {
           DioClient.isPermanentAuthenticationError(result.error!),
           code == 'user-disabled',
         );
+        if (code == 'network-request-failed') {
+          expect(
+            (result.error! as DioException).type,
+            DioExceptionType.connectionError,
+          );
+        }
         expect(transport.sent, isEmpty);
         when(() => a.getIdToken(false)).thenAnswer((_) async => 'recovered');
         final next = Result();

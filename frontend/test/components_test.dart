@@ -5,7 +5,6 @@ import 'package:frontend/components/avatar.dart';
 import 'package:frontend/components/spider_chart.dart';
 import 'package:frontend/core/theme.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
-import 'package:network_image_mock/network_image_mock.dart';
 import 'dart:io';
 
 void main() {
@@ -34,26 +33,37 @@ void main() {
       expect(find.byType(lg.GlassContainer), findsOneWidget);
     });
 
-    testWidgets('Avatar should render correct state and name', (WidgetTester tester) async {
-      // Avatar falls back to a network letter-avatar; mock network images so
-      // the request resolves to transparent bytes instead of throwing.
-      await mockNetworkImagesFor(() async {
-        await tester.pumpWidget(
-          const AppThemeColorsProvider(
-            colors: AppThemeColors.dark,
-            child: MaterialApp(
-              home: Scaffold(
-                body: Avatar(
-                  name: 'Mouli',
-                  size: 100,
-                ),
-              ),
+    testWidgets('Avatars without photos use initials or a local profile icon', (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Column(
+              children: [Avatar(name: '  Ana María Silva  '), Avatar()],
             ),
           ),
-        );
-      });
+        ),
+      );
 
-      expect(find.byType(Avatar), findsOneWidget);
+      expect(find.text('AS'), findsOneWidget);
+      expect(find.byIcon(Icons.person_outline_rounded), findsOneWidget);
+      expect(find.byType(Image), findsNothing);
+    });
+
+    testWidgets('A missing profile image keeps the initials visible', (tester) async {
+      const source = 'missing-avatar-fixture.png';
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(body: Avatar(name: 'Mouli', imageUrl: source)),
+        ),
+      );
+      expect(find.text('M'), findsOneWidget);
+      final provider = tester.widget<Image>(find.byType(Image)).image;
+      final stream = provider.resolve(ImageConfiguration.empty);
+      stream.completer!.reportError(
+        exception: const FileSystemException('Profile photo is unavailable'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('M'), findsOneWidget);
     });
 
     testWidgets('SpiderChart renders with reduceMotion and fewer than 3 axes', (WidgetTester tester) async {

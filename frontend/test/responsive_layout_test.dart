@@ -10,16 +10,18 @@ import 'package:frontend/components/spectral_input.dart';
 import 'package:frontend/context/appearance_provider.dart';
 import 'package:frontend/context/auth_provider.dart';
 import 'package:frontend/context/dashboard_provider.dart';
+import 'package:frontend/context/job_match_provider.dart';
 import 'package:frontend/context/resume_provider.dart';
 import 'package:frontend/core/models/dashboard_model.dart';
 import 'package:frontend/core/models/resume_model.dart';
 import 'package:frontend/core/models/session_model.dart';
 import 'package:frontend/core/responsive.dart';
+import 'package:frontend/core/services/job_match_service.dart';
 import 'package:frontend/core/theme.dart';
 import 'package:frontend/features/interview/providers/interview_provider.dart';
 import 'package:frontend/screens/auth/login_screen.dart';
 import 'package:frontend/screens/auth/register_screen.dart';
-import 'package:frontend/screens/interview/job_match_screen.dart';
+import 'package:frontend/screens/interview/saved_job_matches_screen.dart';
 import 'package:frontend/screens/resume/resume_upload_screen.dart';
 import 'package:frontend/screens/tabs/ai_modules_screen.dart';
 import 'package:frontend/screens/tabs/dashboard_screen.dart';
@@ -31,6 +33,8 @@ class _MockAuth extends Mock implements AuthProvider {}
 class _MockDashboard extends Mock implements DashboardProvider {}
 
 class _MockResume extends Mock implements ResumeProvider {}
+
+class _MockJobMatchService extends Mock implements JobMatchService {}
 
 class _MockInterview extends Mock implements InterviewProvider {}
 
@@ -63,10 +67,16 @@ void main() {
 
     when(() => auth.accountDeletionNotice).thenReturn(null);
     when(() => auth.displayName).thenReturn('Alexandra Montgomery-Smythe');
-    when(() => auth.profession).thenReturn('Principal Distributed Systems Architect');
-    when(() => auth.email).thenReturn('alexandra.montgomery@example-enterprise.com');
+    when(
+      () => auth.profession,
+    ).thenReturn('Principal Distributed Systems Architect');
+    when(
+      () => auth.email,
+    ).thenReturn('alexandra.montgomery@example-enterprise.com');
     when(() => auth.profileImageUrl).thenReturn('');
-    when(() => auth.skills).thenReturn(['Flutter', 'Dart', 'AWS Lambda', 'Kubernetes']);
+    when(
+      () => auth.skills,
+    ).thenReturn(['Flutter', 'Dart', 'AWS Lambda', 'Kubernetes']);
     when(() => auth.voiceId).thenReturn('Ruth');
     when(() => auth.isPremiumVoice).thenReturn(false);
 
@@ -97,11 +107,16 @@ void main() {
     when(() => dashboard.error).thenReturn(null);
     when(() => dashboard.historyError).thenReturn(null);
     when(() => dashboard.recentHistory).thenReturn(sampleSessions);
+    when(() => dashboard.isRadarLoading).thenReturn(false);
+    when(() => dashboard.isRecentLoading).thenReturn(false);
     when(() => dashboard.history).thenReturn(sampleSessions);
-    when(() => dashboard.fetchDashboardData(silent: any(named: 'silent')))
-        .thenAnswer((_) async {});
-    when(() => dashboard.fetchHistory(moduleType: any(named: 'moduleType')))
-        .thenAnswer((_) async {});
+    when(
+      () => dashboard.fetchDashboardData(silent: any(named: 'silent')),
+    ).thenAnswer((_) async {});
+    when(() => dashboard.refreshNow()).thenAnswer((_) async {});
+    when(
+      () => dashboard.fetchHistory(moduleType: any(named: 'moduleType')),
+    ).thenAnswer((_) async {});
     when(() => dashboard.summary).thenReturn(
       DashboardSummary(
         totalSessions: 12,
@@ -112,7 +127,8 @@ void main() {
         bestScoreByModule: {'RESUME': 95, 'HR': 90, 'WEBSITE': 84, 'INTRO': 88},
         strengths: ['Clear system design trade-offs', 'Concise STAR framing'],
         improvements: ['Quantify latency impact earlier'],
-        tip: 'Keep your opening 30 seconds crisp and focused on measurable impact.',
+        tip:
+            'Keep your opening 30 seconds crisp and focused on measurable impact.',
       ),
     );
     when(() => dashboard.radarData).thenReturn(
@@ -157,6 +173,15 @@ void main() {
         ChangeNotifierProvider<AuthProvider>.value(value: auth),
         ChangeNotifierProvider<DashboardProvider>.value(value: dashboard),
         ChangeNotifierProvider<ResumeProvider>.value(value: resume),
+        ChangeNotifierProvider(
+          create: (_) {
+            final service = _MockJobMatchService();
+            when(() => service.list()).thenAnswer(
+              (_) async => SavedJobMatchesPage.fromJson({'sessions': []}),
+            );
+            return JobMatchProvider(service: service);
+          },
+        ),
         ChangeNotifierProvider<InterviewProvider>.value(value: interview),
         ChangeNotifierProvider<AppearanceProvider>.value(value: appearance),
       ],
@@ -256,10 +281,7 @@ void main() {
                 hint: 'name@example.com',
               ),
               const SizedBox(height: 12),
-              ResumeCard(
-                resume: resume.resumes.first,
-                onDelete: () {},
-              ),
+              ResumeCard(resume: resume.resumes.first, onDelete: () {}),
             ],
           ),
         ),
@@ -298,16 +320,17 @@ void main() {
       );
     });
 
-    testWidgets('Practice (AIModules) fits without overflow on ${profile.name}', (
-      tester,
-    ) async {
-      await pumpAndVerifyNoOverflow(
-        tester,
-        const AIModulesScreen(),
-        size: profile.size,
-        textScale: profile.textScale,
-      );
-    });
+    testWidgets(
+      'Practice (AIModules) fits without overflow on ${profile.name}',
+      (tester) async {
+        await pumpAndVerifyNoOverflow(
+          tester,
+          const AIModulesScreen(),
+          size: profile.size,
+          textScale: profile.textScale,
+        );
+      },
+    );
 
     testWidgets('History fits without overflow on ${profile.name}', (
       tester,
@@ -336,7 +359,7 @@ void main() {
     ) async {
       await pumpAndVerifyNoOverflow(
         tester,
-        const JobMatchScreen(),
+        const SavedJobMatchesScreen(),
         size: profile.size,
         textScale: profile.textScale,
       );

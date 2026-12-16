@@ -145,7 +145,23 @@ exports.handler = async (event) => {
 
         let jd = null;
         if (moduleType === 'JD') {
-            jd = user?.latestJdAnalysis;
+            const savedId = typeof body.analysisId === 'string' && body.analysisId;
+            const useSavedSession = savedId && (user?.jdMatchSession || savedId.startsWith('jd-') ||
+                savedId.startsWith('legacy-') || user?.latestJdAnalysis?.analysisId === savedId);
+            if (useSavedSession) {
+                jd = await require('../../lib/jdMatchSession').find(user, savedId);
+                if (jd?.analysisId !== body.analysisId) {
+                    return { statusCode: 409, body: JSON.stringify({ error: 'JD_SESSION_CHANGED', message: 'This saved analysis could not be found. Reopen Job Match before starting.' }) };
+                }
+                if (!jd.eligible) {
+                    return { statusCode: 400, body: JSON.stringify({ error: 'JD_MATCH_BELOW_THRESHOLD', message: 'This match does not meet the threshold for a tailored interview.' }) };
+                }
+                const {digest, resumeRevision} = require('../../lib/contextIdentity');
+                if ((jd.resumeRevision && jd.resumeRevision !== resumeRevision(ownedResume)) ||
+                    (jd.resumeContentDigest && jd.resumeContentDigest !== digest(ownedResume.parsedData))) {
+                    return { statusCode: 400, body: JSON.stringify({ error: 'JD_RESUME_MISMATCH', message: 'Your resume changed. Regenerate the Job Match analysis before starting.' }) };
+                }
+            } else jd = user?.latestJdAnalysis || user?.jdMatchSession;
             if (!jd?.jdSummary) {
                 return { statusCode: 400, body: JSON.stringify({ error: 'No job match analysis found. Analyze a job posting first.' }) };
             }

@@ -8,6 +8,7 @@ const { handler } = require('../../src/handlers/interview/initializeSession');
 jest.mock('../../src/models/session');
 jest.mock('../../src/models/user');
 jest.mock('../../src/models/resume');
+jest.mock('../../src/lib/dynamodb', () => ({...jest.requireActual('../../src/lib/dynamodb'), get: jest.fn()}));
 jest.mock('../../src/lib/audioHost',()=>({wake:jest.fn()}));
 jest.mock('../../src/lib/quota', () => ({
   ACTIONS: { INTERVIEW: 'interview' },
@@ -35,6 +36,7 @@ describe('initializeSession handler', () => {
     // parsed resume. I-10 made RESUME/JD require an owned+parsed resume, so the
     // resume mock is part of the happy-path baseline.
     getUserById.mockResolvedValue({ voiceId: 'Ruth' });
+    require('../../src/lib/dynamodb').get.mockResolvedValue({success: true});
     getActiveSessionForUser.mockResolvedValue(null);
     getResumeById.mockResolvedValue({ resumeId: 'resume-1', userId: 'user123', status: 'PARSED', parsedData: { name: 'Test', skills: ['node'] } });
     getUserTier.mockReturnValue('free');
@@ -391,6 +393,31 @@ describe('initializeSession handler', () => {
     expect(result.statusCode).toBe(200);
     expect(createSession).toHaveBeenCalledTimes(1);
     expect(createSession.mock.calls[0][3].jdSummary).toBe('Legacy');
+  });
+
+  it('refuses a stale saved analysis ID before charging for an interview', async () => {
+    getUserById.mockResolvedValue({voiceId: 'Ruth',
+      jdMatchSession: {analysisId: 'current', resumeId: 'resume-1', eligible: true, jdSummary: 'Develop APIs'}});
+    const result = await handler({body: JSON.stringify({moduleType: 'JD', resumeId: 'resume-1', analysisId: 'previous'}),
+      requestContext: {authorizer: {emailVerified: true, uid: 'user123'}}});
+    expect(result.statusCode).toBe(409);
+    expect(JSON.parse(result.body).error).toBe('JD_SESSION_CHANGED');
+    expect(reserveQuota).not.toHaveBeenCalled();
+  });
+
+  it('starts an interview with the historical JD explicitly selected by the caller', async () => {
+    getUserById.mockResolvedValue({userId: 'user123', voiceId: 'Ruth', jdMatchSession: {
+      analysisId: 'latest', resumeId: 'resume-1', eligible: true, jdSummary: 'Current role'
+    }});
+    const get = require('../../src/lib/dynamodb').get;
+    get.mockResolvedValueOnce({success: true, data: {
+      analysisId: 'older', resumeId: 'resume-1', eligible: true, jdSummary: 'The earlier mobile role', matchScore: 78
+    }});
+    const result = await handler({body: JSON.stringify({moduleType: 'JD', resumeId: 'resume-1', analysisId: 'older'}),
+      requestContext: {authorizer: {emailVerified: true, uid: 'user123'}}});
+    expect(result.statusCode).toBe(200);
+    expect(get).toHaveBeenCalledWith(expect.any(String), {userId: 'user123', sessionKey: '0000000000000-older'}, {consistentRead: true});
+    expect(createSession.mock.calls[0][3]).toMatchObject({analysisId: 'older', jdSummary: 'The earlier mobile role'});
   });
 
   it('snapshots candidate name/role from canonical displayName/profession, not legacy keys', async () => {

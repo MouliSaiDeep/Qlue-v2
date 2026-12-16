@@ -1510,9 +1510,20 @@ class InterviewProvider extends ChangeNotifier {
           _scheduleResponseRecovery();
           return;
         }
-        errorMessage = DioClient.isPermanentAuthenticationError(e)
-            ? 'Your login is no longer valid. Please sign in again.'
-            : 'Could not initialize this interview. Please try again after resolving the account or usage limit.';
+        final payload = e is DioException ? e.response?.data : null;
+        final matchMessage = payload is Map &&
+                const {
+                  'JD_SESSION_CHANGED',
+                  'JD_RESUME_MISMATCH',
+                  'JD_MATCH_BELOW_THRESHOLD',
+                }.contains(payload['error']) &&
+                payload['message'] is String
+            ? payload['message'] as String
+            : null;
+        errorMessage = matchMessage ??
+            (DioClient.isPermanentAuthenticationError(e)
+                ? 'Your login is no longer valid. Please sign in again.'
+                : 'Could not initialize this interview. Please try again after resolving the account or usage limit.');
         isConnecting = false;
         _currentPhase = InterviewPhase.error;
         _safeNotify();

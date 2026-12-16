@@ -30,6 +30,8 @@ class ApiConstants {
   static const String scraperFetch = '/scraper/fetch';
   static const String websiteValidate = '/website/validate';
   static const String jdAnalyze = '/jd/analyze';
+  static const String jdSession = '/jd/session';
+  static const String jdSessions = '/jd/sessions';
   static const String jdUploadUrl = '/jd/upload-url';
 
   static const String feedbackReport =

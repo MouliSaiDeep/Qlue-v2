@@ -205,6 +205,7 @@ class _AIModulesScreenState extends State<AIModulesScreen>
                     onTap: () => context.push('/profile'),
                     child: Avatar(
                       imageUrl: auth.profileImageUrl,
+                      name: auth.displayName,
                       size: 44,
                       isCircle: true,
                       border: Border.all(

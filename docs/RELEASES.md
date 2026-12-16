@@ -65,5 +65,6 @@ operator and run owned synthetic acceptance after deployment. Preserve source
 artifacts and the prior configuration for rollback. Deploy consumers before
 producers when changing queued payload contracts.
 
-The existing backend workflow validates/builds; it does not automatically deploy.
-The public-launch changes do not deploy, push commits, create tags or publish an APK.
+The main-branch backend workflow validates and builds. The v1.0.18 tag workflow
+deploys the JD session migration to the existing app stack through GitHub Actions,
+then publishes the signed APK after the new routes pass verification.

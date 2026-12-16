@@ -7,8 +7,9 @@ const deadline=require('./deadline');
 const response=require('./response');
 const client=new LambdaClient({maxAttempts:2});
 const table=()=>process.env.ANALYSIS_JOBS_TABLE||'qlue-analysis-jobs';
-async function publish(jobId) {
-  await deadline.sendBounded(client,new InvokeCommand({FunctionName:process.env.ANALYSIS_WORKER_LAMBDA,InvocationType:'Event',Payload:Buffer.from(JSON.stringify({jobId}))}));
+async function publish(jobId, timeoutMs) {
+  await deadline.sendBounded(client,new InvokeCommand({FunctionName:process.env.ANALYSIS_WORKER_LAMBDA,InvocationType:'Event',Payload:Buffer.from(JSON.stringify({jobId}))}),
+    {deadlineAt: timeoutMs && deadline.absolute(timeoutMs)});
 }
 async function admit(kind,event) {
   const userId=event.requestContext?.authorizer?.uid;
@@ -39,10 +40,13 @@ async function get(jobId){return (await deadline.sendBounded(ddb.docClient,new G
 async function failExpired(job) {
   if(job.status==='RUNNING' && job.leaseExpiresAt>Date.now()) return false;
   if((job.attemptCount||0)<3 && (!job.createdAt || Date.now()-job.createdAt<15*60000)) return false;
-  await ddb.fencedSend(new UpdateCommand({TableName:table(),Key:{jobId:job.jobId},
+  const failure = response.serviceUnavailable('Analysis recovery was exhausted. Submit a new request.','ANALYSIS_RECOVERY_EXHAUSTED');
+  const update = new UpdateCommand({TableName:table(),Key:{jobId:job.jobId},
     UpdateExpression:'SET #s = :failed, #result = :result REMOVE #body',
     ConditionExpression:'attribute_exists(jobId) AND (#s = :pending OR (#s = :running AND leaseExpiresAt <= :now))',
-    ExpressionAttributeNames:{'#s':'status','#result':'result','#body':'body'},ExpressionAttributeValues:{':failed':'FAILED',':pending':'PENDING',':running':'RUNNING',':now':Date.now(),':result':response.serviceUnavailable('Analysis recovery was exhausted. Submit a new request.','ANALYSIS_RECOVERY_EXHAUSTED')}}),job.userId);
+    ExpressionAttributeNames:{'#s':'status','#result':'result','#body':'body'},ExpressionAttributeValues:{':failed':'FAILED',':pending':'PENDING',':running':'RUNNING',':now':Date.now(),':result':failure}});
+  if (job.jdSession) await require('./jdMatchSession').finish(job, update, failure);
+  else await ddb.fencedSend(update, job.userId);
   return true;
 }
 async function run(jobId) {
@@ -60,13 +64,32 @@ async function run(jobId) {
   const implementation=job.kind==='jd'?require('../handlers/jd/analyzeJobMatch'):require('../handlers/website/validateWebsite');
   const handler=implementation.processAnalysis||implementation.handler;
   let result;
-  try {result=await handler({requestContext:{authorizer:{uid:job.userId}},body:job.body});}
+  let saved;
+  const event = {requestContext:{authorizer:{uid:job.userId}},body:job.body};
+  try {
+    if (job.jdSession) {
+      const previous = job.jdSession.kind === 'regeneration'
+        ? await require('./jdMatchSession').find(await require('../models/user').getUserById(job.userId), job.jdSession.analysisId)
+        : null;
+      if (job.jdSession.kind === 'regeneration' && previous?.analysisId !== job.jdSession.analysisId) {
+        throw new Error('Job match session changed');
+      }
+      result = await implementation.analyze(event, {previous, saveSession: (_, analysis) => {
+        saved = previous ? {...analysis, createdAt: previous.createdAt || previous.analyzedAt || null} : analysis;
+      }});
+    } else {
+      result = await handler(event);
+    }
+  }
   catch(error){result=response.internalError('Analysis could not complete. Please retry.');}
-  await deadline.finalize(()=>ddb.fencedSend(new UpdateCommand({TableName:table(),Key:{jobId},
+  const update = new UpdateCommand({TableName:table(),Key:{jobId},
     UpdateExpression:'SET #s = :status, #result = :result REMOVE #body',
     ConditionExpression:'attribute_exists(jobId) AND leaseOwner = :owner',
     ExpressionAttributeNames:{'#s':'status','#result':'result','#body':'body'},
-    ExpressionAttributeValues:{':status':result.statusCode>=400?'FAILED':'COMPLETE',':result':result,':owner':owner}}),job.userId));
+    ExpressionAttributeValues:{':status':result.statusCode>=400?'FAILED':'COMPLETE',':result':result,':owner':owner}});
+  await deadline.finalize(() => job.jdSession
+    ? require('./jdMatchSession').finish(job, update, result, saved)
+    : ddb.fencedSend(update, job.userId));
 }
 async function recover() {
   let key;
@@ -82,4 +105,4 @@ async function recover() {
     key=page.LastEvaluatedKey;
   }while(key&&deadline.remaining()>5000);
 }
-module.exports={admission,get,run,recover};
+module.exports={admission,get,run,recover,publish,table};

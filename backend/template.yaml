@@ -234,6 +234,20 @@ Resources:
       AttributeDefinitions: [{ AttributeName: jobId, AttributeType: S }]
       KeySchema: [{ AttributeName: jobId, KeyType: HASH }]
       TimeToLiveSpecification: { AttributeName: expiresAt, Enabled: true }
+  JdMatchSessionsTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      SSESpecification: { SSEEnabled: true }
+      PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: true }
+      AttributeDefinitions:
+        - { AttributeName: userId, AttributeType: S }
+        - { AttributeName: sessionKey, AttributeType: S }
+      KeySchema:
+        - { AttributeName: userId, KeyType: HASH }
+        - { AttributeName: sessionKey, KeyType: RANGE }
   # ==============================================================================
   # DYNAMODB TABLES
   # ==============================================================================
@@ -798,14 +812,14 @@ Resources:
         - "multipart/form-data"
       Cors:
         AllowMethods: "'OPTIONS,GET,POST,PUT,DELETE'"
-        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Requested-With'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Requested-With,X-Qlue-Protocol'"
         AllowOrigin: "'*'"
       GatewayResponses:
         DEFAULT_4XX:
           ResponseParameters:
             Headers:
               Access-Control-Allow-Origin: "'*'"
-              Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Requested-With'"
+              Access-Control-Allow-Headers: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,X-Requested-With,X-Qlue-Protocol'"
               Access-Control-Allow-Methods: "'OPTIONS,GET,POST,PUT,DELETE'"
       Auth:
         DefaultAuthorizer: FirebaseAuthorizer
@@ -1654,6 +1668,7 @@ Resources:
       Environment:
         Variables:
           AUDIO_HOST_WAKE_FUNCTION: !Ref AudioHostWakeFunctionArn
+          JD_MATCH_SESSIONS_TABLE: !Ref JdMatchSessionsTable
       Events:
         Api:
           Type: Api
@@ -1687,6 +1702,7 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref FeedbackTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ConceptStatesTable }
         - DynamoDBCrudPolicy: { TableName: !Ref ResumesTable }
+        - DynamoDBReadPolicy: { TableName: !Ref JdMatchSessionsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref UsageTable }
         - Statement: [{ Effect: Allow, Action: ['polly:SynthesizeSpeech'], Resource: '*' }]
         - Statement: [{ Effect: Allow, Action: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'], Resource: '*' }]
@@ -2683,6 +2699,7 @@ Resources:
       Environment:
         Variables:
           ANALYSIS_WORKER_LAMBDA: !Ref AnalysisWorkerFunction
+          JD_MATCH_SESSIONS_TABLE: !Ref JdMatchSessionsTable
       MemorySize: 1024
       # The scrape escalation now shares ONE total ~25s deadline (it no longer
       # restarts a fresh 30s allowance per tier), and JD PDF OCR is deadline-
@@ -2698,6 +2715,24 @@ Resources:
           Properties:
             Path: /jd/analyze
             Method: post
+            RestApiId: !Ref RestApi
+        ReadSession:
+          Type: Api
+          Properties:
+            Path: /jd/session
+            Method: get
+            RestApiId: !Ref RestApi
+        WriteSession:
+          Type: Api
+          Properties:
+            Path: /jd/session
+            Method: post
+            RestApiId: !Ref RestApi
+        ListSessions:
+          Type: Api
+          Properties:
+            Path: /jd/sessions
+            Method: get
             RestApiId: !Ref RestApi
       Policies:
         - Statement:
@@ -2716,6 +2751,7 @@ Resources:
               Action: ['dynamodb:GetItem', 'dynamodb:UpdateItem']
               Resource: !GetAtt UsageTable.Arn
         - DynamoDBCrudPolicy: { TableName: !Ref AnalysisJobsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref JdMatchSessionsTable }
         - LambdaInvokePolicy: { FunctionName: !Ref AnalysisWorkerFunction }
         - Statement:
             - Effect: Allow
@@ -3114,6 +3150,7 @@ Resources:
           EMAIL_OTP_TABLE: !Ref EmailOtpTable
           EMAIL_OTP_POOL_ID: !Ref EmailOtpPool
           RECOVERY_QUEUE_URL: !Ref RecoveryDelayQueue
+          JD_MATCH_SESSIONS_TABLE: !Ref JdMatchSessionsTable
       Handler: handlers/auth/deletionWorker.handler
       CodeUri: src/
       MemorySize: 512
@@ -3158,6 +3195,7 @@ Resources:
         - DynamoDBCrudPolicy: { TableName: !Ref WSConnectionsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref DeletionJobsTable }
         - DynamoDBCrudPolicy: { TableName: !Ref AnalysisJobsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref JdMatchSessionsTable }
         - S3CrudPolicy: { BucketName: !Ref ResumesBucket }
         - S3CrudPolicy: { BucketName: !Ref ScrapedContentBucket }
         - S3CrudPolicy: { BucketName: !Ref AudioBucket }
@@ -3294,6 +3332,7 @@ Resources:
         Variables:
           RECOVERY_QUEUE_URL: !Ref RecoveryDelayQueue
           ANALYSIS_WORKER_LAMBDA: !Sub '${AWS::StackName}-analysis-worker'
+          JD_MATCH_SESSIONS_TABLE: !Ref JdMatchSessionsTable
       MemorySize: 512
       Timeout: 120
       Policies:
@@ -3315,8 +3354,13 @@ Resources:
               Action: ['dynamodb:GetItem', 'dynamodb:ConditionCheckItem']
               Resource: !GetAtt DeletionJobsTable.Arn
         - DynamoDBCrudPolicy: { TableName: !Ref AnalysisJobsTable }
+        - DynamoDBCrudPolicy: { TableName: !Ref JdMatchSessionsTable }
         - DynamoDBReadPolicy: { TableName: !Ref ResumesTable }
         - DynamoDBCrudPolicy: { TableName: !Ref UsersTable }
+        - Statement:
+            - Effect: Allow
+              Action: ['dynamodb:GetItem', 'dynamodb:UpdateItem']
+              Resource: !GetAtt UsageTable.Arn
         - S3ReadPolicy: { BucketName: !Ref ScrapedContentBucket }
         - LambdaInvokePolicy: { FunctionName: !Sub '${AWS::StackName}-analysis-worker' }
         - Statement: [{ Effect: Allow, Action: ['bedrock:InvokeModel', 'textract:StartDocumentTextDetection', 'textract:GetDocumentTextDetection'], Resource: '*' }]

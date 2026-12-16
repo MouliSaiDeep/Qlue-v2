@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../core/models/dashboard_model.dart';
 import '../core/models/session_model.dart';
+import '../core/network/connection_failure.dart';
 import '../core/services/dashboard_api_service.dart';
+
+enum _DashboardPart { summary, radar, recent }
 
 class DashboardProvider extends ChangeNotifier {
   bool _disposed = false;
@@ -22,10 +25,16 @@ class DashboardProvider extends ChangeNotifier {
 
   RadarData _radarData = RadarData.initial();
   RadarData get radarData => _radarData;
+  bool _hasLoadedRadar = false;
+  bool get isRadarLoading => !_hasLoadedRadar && radarError == null;
+  String? get radarError => _partErrors[_DashboardPart.radar];
 
   List<SessionModel> _history = [];
   List<SessionModel> _recentHistory = [];
   List<SessionModel> get recentHistory => _recentHistory;
+  bool _hasLoadedRecent = false;
+  bool get isRecentLoading => !_hasLoadedRecent && recentError == null;
+  String? get recentError => _partErrors[_DashboardPart.recent];
   List<SessionModel> get history =>
       _hasLoadedHistory ? _history : _recentHistory;
   bool _hasLoadedHistory = false;
@@ -49,8 +58,9 @@ class DashboardProvider extends ChangeNotifier {
   bool _hasLoadedOnce = false;
   bool get hasLoadedOnce => _hasLoadedOnce;
 
-  String? _error;
-  String? get error => _error;
+  final _partErrors = <_DashboardPart, String>{};
+  final _partFetches = <_DashboardPart, Future<void>>{};
+  String? get error => _partErrors[_DashboardPart.summary];
 
   // REALTIME REFRESH: keeps dashboard/history data current without the user
   // switching screens. Silent fetches never toggle isLoading (no spinner or
@@ -85,35 +95,8 @@ class DashboardProvider extends ChangeNotifier {
 
   Future<void> _loadDashboard({required bool silent}) async {
     try {
-      _error = null;
-      if (!silent) {
-        _setLoading(true);
-      }
-
-      // Fetch sumary, stats and history in parallel
-      final results = await Future.wait([
-        _apiService.getSummary(),
-        _apiService.getModuleStats(),
-        _apiService.getHistory(limit: 5),
-      ]);
-      if (_disposed) return;
-
-      _summary = results[0] as DashboardSummary;
-      _radarData = results[1] as RadarData;
-      // The dashboard's five recent rows must never replace the full timeline.
-      _recentHistory = results[2] as List<SessionModel>;
-      ++_recentVersion;
-      if (_hasLoadedHistory) {
-        _history = _mergeRecentHistory(_history, _loadedHistoryModule);
-      }
-      _lastFetchedAt = DateTime.now();
-      _hasLoadedOnce = true;
-      _error = null;
-    } catch (e) {
-      if (!_disposed && (!silent || !_hasLoadedOnce)) {
-        _error = "Failed to load dashboard data.";
-      }
-      // Silent refresh failures keep showing the last good data.
+      if (!silent) _setLoading(true);
+      await Future.wait([loadSummary(), loadRadar(), loadRecent()]);
     } finally {
       _dashboardFetch = null;
       if (!_disposed) {
@@ -121,6 +104,79 @@ class DashboardProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  Future<void> loadSummary() => _loadPart(
+    _DashboardPart.summary,
+    _apiService.getSummary,
+    (summary) {
+      _summary = summary;
+      _hasLoadedOnce = true;
+      _lastFetchedAt = DateTime.now();
+    },
+    hasData: _hasLoadedOnce,
+    failureMessage: 'Failed to load dashboard data.',
+  );
+
+  Future<void> loadRadar() => _loadPart(
+    _DashboardPart.radar,
+    _apiService.getModuleStats,
+    (radar) {
+      _radarData = radar;
+      _hasLoadedRadar = true;
+    },
+    hasData: _hasLoadedRadar,
+    failureMessage: 'Could not load the performance radar.',
+  );
+
+  Future<void> loadRecent() => _loadPart(
+    _DashboardPart.recent,
+    () => _apiService.getHistory(limit: 5),
+    (recent) {
+      _recentHistory = recent;
+      _hasLoadedRecent = true;
+      ++_recentVersion;
+      if (_hasLoadedHistory) {
+        _history = _mergeRecentHistory(_history, _loadedHistoryModule);
+      }
+    },
+    hasData: _hasLoadedRecent,
+    failureMessage: 'Could not load recent activity.',
+  );
+
+  Future<void> _loadPart<T>(
+    _DashboardPart part,
+    Future<T> Function() fetch,
+    void Function(T) publish, {
+    required bool hasData,
+    required String failureMessage,
+  }) {
+    if (_disposed) return Future.value();
+    final active = _partFetches[part];
+    if (active != null) return active;
+    final completion = Completer<void>();
+    _partFetches[part] = completion.future;
+    if (_partErrors.remove(part) != null) notifyListeners();
+
+    unawaited(
+      Future<T>.sync(fetch)
+          .then(
+            (data) {
+              if (!_disposed) publish(data);
+            },
+            onError: (Object error) {
+              if (!_disposed && !hasData) {
+                _partErrors[part] = networkErrorMessage(error, failureMessage);
+              }
+            },
+          )
+          .whenComplete(() {
+            _partFetches.remove(part);
+            completion.complete();
+            notifyListeners();
+          }),
+    );
+    return completion.future;
   }
 
   /// Immediate silent refresh, throttled so rapid tab switches don't spam
@@ -194,7 +250,7 @@ class DashboardProvider extends ChangeNotifier {
       _hasLoadedHistory = true;
     } catch (e) {
       if (!_disposed && request == _historyRequest) {
-        _historyError = "Failed to load history.";
+        _historyError = networkErrorMessage(e, 'Failed to load history.');
       }
     } finally {
       _historyFetches.remove(moduleType);

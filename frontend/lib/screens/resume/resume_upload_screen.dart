@@ -14,6 +14,7 @@ import '../../components/glass_controls.dart';
 import '../../components/spectral_background.dart';
 import '../../components/confirmation_dialog.dart';
 import '../../components/data_loading.dart';
+import '../../components/illustrated_state.dart';
 
 class ResumeUploadScreen extends StatefulWidget {
   const ResumeUploadScreen({super.key});
@@ -343,7 +344,17 @@ class _ResumeUploadScreenState extends State<ResumeUploadScreen> {
                     child: DataLoadingSkeleton(label: 'Loading resumes', rowHeight: 90),
                   )
                 : provider.error != null && resumes.isEmpty
-                ? DataLoadError(message: provider.error!, onRetry: () => provider.fetchResumes())
+                ? CustomScrollView(
+                    slivers: [
+                      CenteredStateSliver(
+                        bottomPadding: 72,
+                        child: DataLoadError(
+                          message: provider.error!,
+                          onRetry: provider.fetchResumes,
+                        ),
+                      ),
+                    ],
+                  )
                 : ListView.builder(
                     padding: EdgeInsets.only(top: 0, bottom: 100, left: hPad, right: hPad),
                     itemCount: (resumes.isEmpty && !_isUploading) ? 1 : resumes.length + (_isUploading ? 1 : 0),

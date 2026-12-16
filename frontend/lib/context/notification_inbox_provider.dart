@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/models/session_model.dart';
+import '../core/network/connection_failure.dart';
 import '../core/services/dashboard_api_service.dart';
 import '../core/update_service.dart';
 import 'dashboard_provider.dart';
@@ -172,9 +173,12 @@ class NotificationInboxProvider extends ChangeNotifier {
         }
       }
       _page = page;
-    } catch (_) {
+    } catch (error) {
       _failedAfter = after;
-      _error = 'Couldn’t load feedback notifications. Try again.';
+      _error = networkErrorMessage(
+        error,
+        'Couldn’t load feedback notifications. Try again.',
+      );
     } finally {
       _loading = false;
       if (!_disposed) _rebuildItems();

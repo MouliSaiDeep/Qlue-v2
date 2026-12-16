@@ -2,7 +2,9 @@ import 'screens/interview/interview_screen_awake.dart';
 import 'package:flutter/material.dart';
 import 'package:frontend/screens/interview/feedback_report_screen.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 import 'context/auth_provider.dart';
+import 'context/job_match_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
 import 'screens/auth/verify_email_screen.dart';
@@ -17,6 +19,7 @@ import 'screens/resume/resume_upload_screen.dart';
 import 'screens/resume/resume_detail_screen.dart';
 import 'core/models/session_model.dart';
 import 'screens/interview/job_match_screen.dart';
+import 'screens/interview/saved_job_matches_screen.dart';
 
 CustomTransitionPage _buildSlideTransitionPage({
   required GoRouterState state,
@@ -221,7 +224,20 @@ GoRouter buildAppRouter(AuthProvider authProvider) {
       ),
       GoRoute(
         path: '/job-match',
-        builder: (context, state) => const JobMatchScreen(),
+        builder: (context, state) => SavedJobMatchesScreen(
+          usePaste: state.uri.queryParameters['source'] == 'paste',
+        ),
+      ),
+      GoRoute(
+        path: '/job-match/new',
+        redirect: (context, state) => '/job-match',
+      ),
+      GoRoute(
+        path: '/job-match/session/:analysisId',
+        builder: (context, state) => ChangeNotifierProvider(
+          create: (context) => context.read<JobMatchProvider>().forAnalysis(state.pathParameters['analysisId']!),
+          child: const JobMatchScreen(),
+        ),
       ),
       GoRoute(
         path: '/interview/session/:sessionId',
@@ -236,6 +252,7 @@ GoRouter buildAppRouter(AuthProvider authProvider) {
             resumeId: resumeId,
             websiteUrl: websiteUrl,
             moduleType: moduleType,
+            analysisId: state.uri.queryParameters['analysisId'],
           );
         },
       ),

@@ -1,7 +1,7 @@
 /**
  * Tests for the JD module's job-match analysis handler.
  */
-const { handler } = require('../../src/handlers/jd/analyzeJobMatch');
+const { handler, analyze } = require('../../src/handlers/jd/analyzeJobMatch');
 const { fetchAndCleanContent } = require('../../src/lib/scraper');
 const { invokeModel } = require('../../src/lib/bedrock');
 const { getResumeById } = require('../../src/models/resume');
@@ -106,6 +106,23 @@ describe('analyzeJobMatch handler', () => {
     const body = JSON.parse(res.body);
     expect(res.statusCode).toBe(200);
     expect(body.data.analyzed).toBe(true);
+    expect(fetchAndCleanContent).not.toHaveBeenCalled();
+  });
+
+  it('regenerates analysis and questions with one model call and the saved JD', async () => {
+    getResumeById.mockResolvedValue({userId: 'user-1', status: 'PARSED', parsedData: {skills: ['Node.js']}});
+    const previous = {
+      jobContent: 'Build reliable Node.js APIs on AWS Lambda.', jobUrl: 'https://example.com/jobs/1',
+      expectedQuestions: ['How do you deploy a Lambda function?']
+    };
+    const expectedQuestions = ['How would you handle retries in a Lambda API?'];
+    invokeModel.mockResolvedValue(llmReply({isJobPosting: true, matchScore: 75,
+      jdSummary: 'Build Node.js APIs.', expectedQuestions}));
+    const save = jest.fn();
+    const result = await analyze(authedEvent({resumeId: 'r1'}), {previous, saveSession: save});
+    expect(JSON.parse(result.body).data.expectedQuestions).toEqual(expectedQuestions);
+    expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({jobContent: previous.jobContent, expectedQuestions}));
+    expect(invokeModel).toHaveBeenCalledTimes(1);
     expect(fetchAndCleanContent).not.toHaveBeenCalled();
   });
 

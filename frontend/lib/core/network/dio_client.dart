@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../constants/api_constants.dart';
+import 'connection_failure.dart';
 
 /// Local classification; provider details and credentials are never logged.
 class HttpAuthenticationFailure implements Exception {
@@ -191,6 +192,7 @@ class DioClient {
       }
       return value;
     } on FirebaseAuthException catch (e) {
+      if (isConnectionFailure(e)) rethrow;
       throw HttpAuthenticationFailure(
         !{
           'user-disabled',
@@ -226,18 +228,23 @@ class DioClient {
     }();
   }
 
-  DioException _failure(RequestOptions options, Object error) =>
-      error is DioException
-      ? error
-      : DioException(
-          requestOptions: options,
-          error: error is HttpAuthenticationFailure
-              ? error
-              : const HttpAuthenticationFailure(true),
-          message: error is HttpAuthenticationFailure
-              ? error.toString()
-              : 'Authentication temporarily unavailable. Please retry.',
-        );
+  DioException _failure(RequestOptions options, Object error) {
+    if (error is DioException) return error;
+    if (isConnectionFailure(error)) {
+      return DioException.connectionError(
+        requestOptions: options,
+        reason: noConnectionMessage,
+      );
+    }
+    final failure = error is HttpAuthenticationFailure
+        ? error
+        : const HttpAuthenticationFailure(true);
+    return DioException(
+      requestOptions: options,
+      error: failure,
+      message: failure.toString(),
+    );
+  }
 
   DioClient._(this._auth) {
     _dio = _OwnedDio(

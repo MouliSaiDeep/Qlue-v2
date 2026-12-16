@@ -247,6 +247,14 @@ async function deleteAllUserData(uid, { completed = {}, onCheckpoint = async () 
     await deleteOwnedScan(process.env.EMAIL_OTP_TABLE, uid, 'id');
   });
   await step('analysisJobs', () => deleteOwnedScan(process.env.ANALYSIS_JOBS_TABLE||'qlue-analysis-jobs', uid, 'jobId'));
+  await step('jdMatchSessions', async () => {
+    const table = process.env.JD_MATCH_SESSIONS_TABLE || 'qlue-jd-match-sessions';
+    await queryAllItems(table, 'userId = :uid', {
+      values: {':uid': uid},
+      projection: 'sessionKey',
+      onPage: rows => batchDeleteKeys(table, rows.map(({sessionKey}) => ({userId: uid, sessionKey})))
+    });
+  });
   await step('submissionReceipts', () => deleteOwnedScan(TRANSCRIPTS_TABLE, uid, 'transcriptId'));
   await step('wsConnections', async () => {
     await deactivateConnectionsByUserId(uid);

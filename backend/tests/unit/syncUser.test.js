@@ -1,5 +1,5 @@
 const firebase = require('../../src/lib/firebase');
-const { saveUser, getUserById } = require('../../src/models/user');
+const { saveUser, getUserById, syncFirebaseProfile } = require('../../src/models/user');
 const { handler } = require('../../src/handlers/auth/syncUser');
 
 jest.mock('../../src/lib/firebase');
@@ -71,7 +71,9 @@ describe('syncUser handler', () => {
       userId: 'test-uid',
       email: 'test@example.com',
       displayName: 'Old Name',
-      photoUrl: 'http://old.photo.url'
+      photoUrl: 'http://old.photo.url',
+      jdMatchSession: {analysisId: 'a1', jobContent: 'saved context'},
+      jdMatchPending: {jobId: 'j1'}
     };
 
     firebase.getAuth.mockResolvedValue({
@@ -79,7 +81,8 @@ describe('syncUser handler', () => {
     });
 
     getUserById.mockResolvedValue(existingUser);
-    saveUser.mockResolvedValue(true);
+    syncFirebaseProfile.mockResolvedValue({...existingUser,
+      displayName: 'New Name', photoUrl: 'http://new.photo.url'});
 
     const result = await handler(event);
 
@@ -87,10 +90,13 @@ describe('syncUser handler', () => {
     const body = JSON.parse(result.body);
     expect(body.isNewUser).toBe(false);
     expect(body.user.displayName).toBe('New Name');
-    expect(saveUser).toHaveBeenCalledWith(expect.objectContaining({
+    expect(syncFirebaseProfile).toHaveBeenCalledWith('test-uid', {
       displayName: 'New Name',
       photoUrl: 'http://new.photo.url'
-    }));
+    });
+    expect(saveUser).not.toHaveBeenCalled();
+    expect(body.user).not.toHaveProperty('jdMatchSession');
+    expect(body.user).not.toHaveProperty('jdMatchPending');
   });
 
   it('should preserve customized photoUrl and displayName instead of overwriting with Gmail defaults', async () => {

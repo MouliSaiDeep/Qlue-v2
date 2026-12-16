@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import '../core/models/resume_model.dart';
+import '../core/network/connection_failure.dart';
 import '../core/services/resume_api_service.dart';
 
 class ResumeProvider extends ChangeNotifier {
@@ -112,7 +113,9 @@ class ResumeProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
-      if (!_disposed && epoch == _readEpoch) _setError(e.toString());
+      if (!_disposed && epoch == _readEpoch) {
+        _setError(networkErrorMessage(e, 'Failed to load resumes.'));
+      }
     } finally {
       _listRequest = null;
       if (!_disposed) _setLoading(false);

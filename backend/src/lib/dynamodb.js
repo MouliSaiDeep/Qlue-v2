@@ -180,6 +180,7 @@ async function query(tableName, keyCondition, options = {}) {
       ExpressionAttributeValues: options.values,
       ...(options.names && { ExpressionAttributeNames: options.names }),
       ...(options.index && { IndexName: options.index }),
+      ...(options.consistentRead && { ConsistentRead: true }),
       ...(options.filter && { FilterExpression: options.filter }),
       ...(options.limit && { Limit: options.limit }),
       ...(options.projection && { ProjectionExpression: options.projection }),

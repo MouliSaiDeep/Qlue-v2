@@ -103,11 +103,12 @@ exports.handler = async (event) => {
             };
         }
 
+        const {jdMatchSession, jdMatchPending, jdMatchError, ...profile} = result.data;
         return {
             statusCode: 200,
             body: JSON.stringify({
                 message: 'Profile updated successfully',
-                user: result.data
+                user: profile
             })
         };
 
