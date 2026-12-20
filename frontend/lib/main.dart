@@ -1,8 +1,9 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:go_router/go_router.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart';
 import 'core/env.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -28,15 +29,7 @@ void main() async {
     // Disable runtime fetching to use local bundled fonts
     GoogleFonts.config.allowRuntimeFetching = false;
 
-    // Pre-warm the liquid-glass shaders so the first glass surface (the bottom
-    // nav bar) renders without a white flash. Guarded on its own so a shader
-    // pre-load failure (e.g. an unsupported GPU) can never blank the whole app.
-    try {
-      await LiquidGlassWidgets.initialize();
-    } catch (e) {
-      debugPrint('[LiquidGlass] shader pre-warm skipped: $e');
-    }
-
+    final shaderWarmup = _warmLiquidGlass();
     await Firebase.initializeApp(
       options: FirebaseOptions(
         apiKey: Env.firebaseApiKey,
@@ -46,19 +39,7 @@ void main() async {
         measurementId: Env.measurementId,
       ),
     );
-    await GoogleSignIn.instance.initialize(
-      clientId: kIsWeb ? Env.googleClientId : null,
-      // On Android/iOS the ID token Firebase needs is only minted when the WEB
-      // OAuth client id is supplied here. Without it googleAuth.idToken is null
-      // and signInWithCredential throws right after the account picker — the
-      // "picker appears, I choose an account, it disappears" symptom. Fall back
-      // to googleClientId for env.json files that predate GOOGLE_WEB_CLIENT_ID.
-      serverClientId: kIsWeb
-          ? null
-          : (Env.googleWebClientId.isNotEmpty
-                ? Env.googleWebClientId
-                : Env.googleClientId),
-    );
+    await shaderWarmup;
 
     // Wrap the app in the liquid-glass infrastructure. `brightnessResolver`
     // bridges Material's ThemeMode into the glass brightness cascade so the
@@ -70,11 +51,18 @@ void main() async {
       ),
     );
   } catch (e, stack) {
-    // Any failure above (bad env.json, Firebase misconfig, Google Sign-In
-    // init) previously left runApp uncalled — i.e. a silent blank screen.
-    // Show the actual error instead so the cause is visible on-device.
+    // Show startup configuration failures on-device.
     debugPrint('FATAL: app initialization failed: $e\n$stack');
     runApp(_StartupErrorApp(error: e.toString()));
+  }
+}
+
+Future<void> _warmLiquidGlass() async {
+  // Warm the shader before the first glass surface renders to avoid a flash.
+  try {
+    await LiquidGlassWidgets.initialize();
+  } catch (e) {
+    debugPrint('[LiquidGlass] shader pre-warm skipped: $e');
   }
 }
 
@@ -127,8 +115,32 @@ class _StartupErrorApp extends StatelessWidget {
   }
 }
 
-class QlueApp extends StatelessWidget {
+class QlueApp extends StatefulWidget {
   const QlueApp({super.key});
+
+  @override
+  State<QlueApp> createState() => _QlueAppState();
+}
+
+class _QlueAppState extends State<QlueApp> {
+  final _splashFinished = ValueNotifier(false);
+  late final Timer _splashTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep one deadline even if restoring the user rebuilds the account scope.
+    _splashTimer = Timer(const Duration(seconds: 2), () {
+      _splashFinished.value = true;
+    });
+  }
+
+  @override
+  void dispose() {
+    _splashTimer.cancel();
+    _splashFinished.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +170,7 @@ class QlueApp extends StatelessWidget {
               ),
             ),
           ],
-          child: const RouterWrapper(),
+          child: RouterWrapper(splashFinished: _splashFinished),
         ),
       ),
     );
@@ -166,7 +178,9 @@ class QlueApp extends StatelessWidget {
 }
 
 class RouterWrapper extends StatefulWidget {
-  const RouterWrapper({super.key});
+  const RouterWrapper({super.key, required this.splashFinished});
+
+  final ValueListenable<bool> splashFinished;
 
   @override
   State<RouterWrapper> createState() => _RouterWrapperState();
@@ -179,7 +193,10 @@ class _RouterWrapperState extends State<RouterWrapper> {
   void initState() {
     super.initState();
     // Build the router once and let GoRouter handle updates via refreshListenable
-    _router = buildAppRouter(context.read<AuthProvider>());
+    _router = buildAppRouter(
+      context.read<AuthProvider>(),
+      splashFinished: widget.splashFinished,
+    );
   }
 
   @override

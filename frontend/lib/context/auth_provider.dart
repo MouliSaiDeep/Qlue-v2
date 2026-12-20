@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../core/network/dio_client.dart';
 import 'package:dio/dio.dart';
 import '../core/constants/api_constants.dart';
+import '../core/env.dart';
 import '../core/voice_policy.dart';
 
 class AuthProvider extends ChangeNotifier {
@@ -201,8 +203,37 @@ class AuthProvider extends ChangeNotifier {
       RegExp(r'[0-9]').hasMatch(value) &&
       RegExp(r'[^A-Za-z0-9\s]').hasMatch(value);
 
-  // google_sign_in 7.x uses singleton instance
   late final GoogleSignIn _googleSignIn;
+  late final bool _usesDefaultGoogleSignIn;
+  static Future<void>? _googleInitialization;
+
+  Future<void> _ensureGoogleSignInInitialized() async {
+    if (!_usesDefaultGoogleSignIn) return;
+    await (_googleInitialization ??= _googleSignIn.initialize(
+      clientId: kIsWeb ? Env.googleClientId : null,
+      // Native Firebase sign-in needs the web OAuth client ID for its ID token.
+      serverClientId: kIsWeb
+          ? null
+          : (Env.googleWebClientId.isNotEmpty
+                ? Env.googleWebClientId
+                : Env.googleClientId),
+    ));
+  }
+
+  Future<void> _signOutFromGoogle(User? user) async {
+    try {
+      if (_usesDefaultGoogleSignIn &&
+          _googleInitialization == null &&
+          !(user?.providerData.any((p) => p.providerId == 'google.com') ??
+              false)) {
+        return;
+      }
+      await _ensureGoogleSignInInitialized();
+      await _googleSignIn.signOut();
+    } catch (_) {
+      // Google cleanup must not prevent local Firebase sign-out.
+    }
+  }
 
   /// [auth] and [googleSignIn] are injectable for tests; production uses the
   /// default singletons.
@@ -216,7 +247,7 @@ class AuthProvider extends ChangeNotifier {
     _providedApi = api;
     _auth = auth ?? FirebaseAuth.instance;
     _googleSignIn = googleSignIn ?? GoogleSignIn.instance;
-    final startTime = DateTime.now();
+    _usesDefaultGoogleSignIn = googleSignIn == null;
     // Safety net: if authStateChanges never emits (e.g. Firebase auth wedged
     // or offline), don't strand the app on the splash screen forever. Clear
     // the init gate after a hard cap so the router can route to /login.
@@ -227,7 +258,7 @@ class AuthProvider extends ChangeNotifier {
       }
     });
     _authSubscription = _auth.authStateChanges().listen(
-      (User? user) async {
+      (User? user) {
         if (user?.uid == _deletedUid) user = null;
         final ownerChanged = _currentUser?.uid != user?.uid;
         if (ownerChanged) {
@@ -248,24 +279,16 @@ class AuthProvider extends ChangeNotifier {
           });
         }
 
-        if (_isInitializing) {
-          final elapsed = DateTime.now().difference(startTime);
-          final remaining = const Duration(milliseconds: 2000) - elapsed;
-          if (remaining > Duration.zero) {
-            await Future.delayed(remaining);
-          }
-          if (_disposed) return;
-          _isInitializing = false;
-          notifyListeners();
-        } else {
-          notifyListeners();
-        }
+        _initializationTimer?.cancel();
+        _isInitializing = false;
+        notifyListeners();
       },
       onError: (_) {
         // If the auth stream errors (e.g. platform channel unavailable), don't
         // leave the app stuck initializing — fall through to the unauthenticated
         // state so the router can route to /login.
         if (_isInitializing) {
+          _initializationTimer?.cancel();
           _isInitializing = false;
           notifyListeners();
         }
@@ -443,6 +466,7 @@ class AuthProvider extends ChangeNotifier {
     _setLoading(true);
     _clearError();
     try {
+      await _ensureGoogleSignInInitialized();
       // 1. Authenticate (Replacement for signIn() in 7.x)
       final GoogleSignInAccount googleUser = await _googleSignIn.authenticate();
 
@@ -477,14 +501,15 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    final user = _currentUser ?? _auth.currentUser;
     await _auth.signOut();
-    await _googleSignIn.signOut();
     _currentUser = null;
     _verificationPendingRefresh = false;
     _otpChallengeId = null;
     _otpResendAt = null;
     _clearProfileCache();
-    notifyListeners();
+    if (!_disposed) notifyListeners();
+    await _signOutFromGoogle(user);
   }
 
   void _clearProfileCache() {
@@ -524,6 +549,7 @@ class AuthProvider extends ChangeNotifier {
           password: password,
         );
       } else if (user.providerData.any((p) => p.providerId == 'google.com')) {
+        await _ensureGoogleSignInInitialized();
         final google = await _googleSignIn.authenticate();
         final token = google.authentication.idToken;
         if (token == null) {
@@ -568,9 +594,7 @@ class AuthProvider extends ChangeNotifier {
       try {
         await _auth.signOut();
       } catch (_) {}
-      try {
-        await _googleSignIn.signOut();
-      } catch (_) {}
+      await _signOutFromGoogle(user);
       if (!_disposed) notifyListeners();
       return null;
     } on FirebaseAuthException catch (e) {

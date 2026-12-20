@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'screens/interview/interview_screen_awake.dart';
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:frontend/screens/interview/feedback_report_screen.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import 'context/auth_provider.dart';
+import 'context/dashboard_provider.dart';
 import 'context/job_match_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/register_screen.dart';
@@ -87,6 +91,7 @@ class _SplashScreenState extends State<_SplashScreen>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _animation;
+  bool _prefetchScheduled = false;
 
   @override
   void initState() {
@@ -99,6 +104,18 @@ class _SplashScreenState extends State<_SplashScreen>
       begin: 0.5,
       end: 1.0,
     ).animate(CurvedAnimation(parent: _controller, curve: Curves.easeInOut));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final auth = context.watch<AuthProvider>();
+    if (_prefetchScheduled || !auth.isAuthenticated) return;
+    _prefetchScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !context.read<AuthProvider>().isAuthenticated) return;
+      unawaited(context.read<DashboardProvider>().refreshNow());
+    });
   }
 
   @override
@@ -129,27 +146,34 @@ class _SplashScreenState extends State<_SplashScreen>
   }
 }
 
-GoRouter buildAppRouter(AuthProvider authProvider) {
+GoRouter buildAppRouter(
+  AuthProvider authProvider, {
+  required ValueListenable<bool> splashFinished,
+}) {
   return GoRouter(
     observers: [interviewRouteObserver],
     initialLocation: '/splash',
-    refreshListenable: authProvider,
+    refreshListenable: Listenable.merge([authProvider, splashFinished]),
     redirect: (context, state) {
-      if (authProvider.isInitializing) {
+      if (!splashFinished.value) {
         return state.matchedLocation == '/splash' ? null : '/splash';
       }
 
-      final isAuthenticated = authProvider.isAuthenticated;
-      final needsVerification = authProvider.requiresEmailVerification;
-      if (needsVerification) {
-        return state.matchedLocation == '/verify-email'
-            ? null
-            : '/verify-email';
-      }
       final isAuthPage =
           state.matchedLocation == '/login' ||
           state.matchedLocation == '/register' ||
           state.matchedLocation == '/verify-email';
+
+      if (authProvider.isInitializing) {
+        return isAuthPage ? null : '/login';
+      }
+
+      final isAuthenticated = authProvider.isAuthenticated;
+      if (authProvider.requiresEmailVerification) {
+        return state.matchedLocation == '/verify-email'
+            ? null
+            : '/verify-email';
+      }
 
       if (state.matchedLocation == '/splash') {
         return isAuthenticated ? '/dashboard' : '/login';

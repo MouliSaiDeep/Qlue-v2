@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
+import 'package:frontend/app.dart';
 import 'package:frontend/components/data_loading.dart';
 import 'package:frontend/components/start_interview_prompt.dart';
 import 'package:frontend/context/auth_provider.dart';
@@ -64,6 +65,64 @@ void main() {
           : MaterialApp.router(routerConfig: router),
     ),
   );
+
+  for (final summaryReadyOnSplash in [true, false]) {
+    testWidgets(
+      'splash starts dashboard requests and leaves at the deadline '
+      '(summary ready: $summaryReadyOnSplash)',
+      (tester) async {
+        await mockNetworkImagesFor(() async {
+          when(() => auth.isInitializing).thenReturn(false);
+          when(() => auth.isAuthenticated).thenReturn(true);
+          when(() => auth.requiresEmailVerification).thenReturn(false);
+          final api = MockDataApi();
+          final summary = Completer<DashboardSummary>();
+          when(() => api.getSummary()).thenAnswer((_) => summary.future);
+          when(
+            () => api.getModuleStats(),
+          ).thenAnswer((_) async => RadarData.initial());
+          when(() => api.getHistory(limit: 5)).thenAnswer((_) async => []);
+          final dashboard = DashboardProvider(apiService: api);
+          final splashFinished = ValueNotifier(false);
+          final router = buildAppRouter(auth, splashFinished: splashFinished);
+
+          await tester.pumpWidget(
+            wrap(const SizedBox(), dashboard: dashboard, router: router),
+          );
+          await tester.pump();
+          expect(find.text('Qlue AI'), findsOneWidget);
+          expect(find.byType(DashboardScreen), findsNothing);
+          verify(() => api.getSummary()).called(1);
+          verify(() => api.getModuleStats()).called(1);
+          verify(() => api.getHistory(limit: 5)).called(1);
+
+          if (summaryReadyOnSplash) {
+            summary.complete(DashboardSummary.initial());
+          }
+          await tester.pump();
+          expect(find.byType(DashboardScreen), findsNothing);
+
+          splashFinished.value = true;
+          await tester.pumpAndSettle();
+          expect(find.text('Qlue AI'), findsNothing);
+          expect(find.byType(DashboardScreen), findsOneWidget);
+          if (!summaryReadyOnSplash) {
+            expect(find.byType(DataLoadingSkeleton), findsOneWidget);
+            summary.complete(DashboardSummary.initial());
+            await tester.pumpAndSettle();
+          }
+          expect(find.byType(DataLoadingSkeleton), findsNothing);
+          expect(find.byType(StartInterviewPrompt), findsOneWidget);
+          verifyNever(() => api.getSummary());
+
+          await tester.pumpWidget(const SizedBox());
+          router.dispose();
+          splashFinished.dispose();
+          dashboard.dispose();
+        });
+      },
+    );
+  }
 
   testWidgets(
     'empty history invites the user to start an interview from Practice',

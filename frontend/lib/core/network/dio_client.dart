@@ -22,6 +22,7 @@ class _Login {
   final int generation;
   final ended = Completer<void>();
   final requests = <CancelToken, int>{};
+  Future<String>? initialTokenRead;
   Future<String>? refresh;
   String? refreshedToken;
   int credentialVersion = 0;
@@ -171,7 +172,7 @@ class DioClient {
     }
   }
 
-  Future<String> _token(_Login login, bool force, [CancelToken? cancel]) async {
+  Future<String> _token(_Login login, bool force) async {
     final deadline = Completer<String?>();
     final timer = Timer(
       tokenDeadline,
@@ -184,8 +185,6 @@ class DioClient {
         login.ended.future.then<String?>(
           (_) => throw StateError('Login ended'),
         ),
-        if (cancel != null)
-          cancel.whenCancel.then<String?>((error) => throw error),
       ]);
       if (value == null || value.trim().isEmpty) {
         throw const HttpAuthenticationFailure(false);
@@ -210,6 +209,12 @@ class DioClient {
     } finally {
       timer.cancel();
     }
+  }
+
+  Future<String> _readInitialToken(_Login login) {
+    return login.initialTokenRead ??= _token(login, false).whenComplete(() {
+      login.initialTokenRead = null;
+    });
   }
 
   Future<String> _refresh(_Login login) {
@@ -266,7 +271,12 @@ class DioClient {
           final owner = options.extra[_ownerKey] as _RequestLogin;
           if (owner.login.user != null && !owner.replayed) {
             final version = owner.login.credentialVersion;
-            final token = await _token(owner.login, false, options.cancelToken);
+            final token = await Future.any<String>([
+              _readInitialToken(owner.login),
+              options.cancelToken!.whenCancel.then<String>(
+                (error) => throw error,
+              ),
+            ]);
             _check(options);
             owner.credentialVersion = version;
             options.headers['Authorization'] = 'Bearer $token';

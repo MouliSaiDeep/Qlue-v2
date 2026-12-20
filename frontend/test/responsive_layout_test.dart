@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:network_image_mock/network_image_mock.dart';
 import 'package:provider/provider.dart';
+import 'package:frontend/components/avatar.dart';
 import 'package:frontend/components/glass_controls.dart';
 import 'package:frontend/components/input_field.dart';
 import 'package:frontend/components/resume_card.dart';
@@ -365,6 +366,55 @@ void main() {
       );
     });
   }
+
+  testWidgets('Profile can replace a legacy avatar with a bundled preset', (
+    tester,
+  ) async {
+    when(() => auth.profileImageUrl).thenReturn(
+      'https://api.dicebear.com/7.x/avataaars/png?seed=Felix&backgroundColor=b6e3f4',
+    );
+    when(
+      () => auth.updateUserProfile(imageUrl: AvatarPreset.jade.profileValue),
+    ).thenAnswer((_) async {});
+    await pumpAndVerifyNoOverflow(
+      tester,
+      const ProfileScreen(),
+      size: const Size(320, 568),
+      textScale: 1.3,
+    );
+    final profileAvatar = find.byType(Avatar);
+    expect(tester.widget<Avatar>(profileAvatar).isCircle, isTrue);
+    final photo = find.descendant(
+      of: profileAvatar,
+      matching: find.byType(Image),
+    );
+    expect(tester.widget<Image>(photo).image, isA<AssetImage>());
+    await tester.tap(profileAvatar);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Avatar Library'));
+    await tester.pumpAndSettle();
+
+    final grid = find.byType(GridView);
+    expect(
+      find.descendant(of: grid, matching: find.byType(Avatar)),
+      findsNWidgets(6),
+    );
+    final jade = find.descendant(
+      of: grid,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is Avatar &&
+            widget.imageUrl == AvatarPreset.jade.profileValue,
+      ),
+    );
+    await tester.tap(jade);
+    await tester.pumpAndSettle();
+    verify(
+      () => auth.updateUserProfile(imageUrl: AvatarPreset.jade.profileValue),
+    ).called(1);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
 
   testWidgets('Practice mascot images keep full flex:3 size on 390dp phone', (
     tester,

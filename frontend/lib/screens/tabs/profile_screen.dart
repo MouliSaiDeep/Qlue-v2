@@ -148,15 +148,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   void _showAvatarLibrary() {
     final t = AppThemeColors.of(context);
-    final auth = Provider.of<AuthProvider>(context, listen: false);
-    final avatars = [
-      "https://api.dicebear.com/7.x/avataaars/png?seed=Felix&backgroundColor=b6e3f4",
-      "https://api.dicebear.com/7.x/avataaars/png?seed=Aneka&backgroundColor=ffdfbf",
-      "https://api.dicebear.com/7.x/avataaars/png?seed=Charlie&backgroundColor=c0aede",
-      "https://api.dicebear.com/7.x/avataaars/png?seed=George&backgroundColor=d1d4f9",
-      "https://api.dicebear.com/7.x/avataaars/png?seed=Sophie&backgroundColor=ffd5dc",
-      "https://api.dicebear.com/7.x/avataaars/png?seed=Oliver&backgroundColor=c1f4c1",
-    ];
+    final auth = context.read<AuthProvider>();
+    final selected = AvatarPreset.fromProfileValue(auth.profileImageUrl);
 
     showModalBottomSheet(
       context: context,
@@ -186,35 +179,42 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 crossAxisSpacing: 16,
                 mainAxisSpacing: 16,
               ),
-              itemCount: avatars.length,
-              itemBuilder: (ctx, idx) => GestureDetector(
-                onTap: () async {
-                  Navigator.pop(ctx);
-                  try {
-                    await auth.updateUserProfile(imageUrl: avatars[idx]);
-                    if (mounted) Notify.success(context, "Avatar updated!");
-                  } catch (_) {
-                    if (mounted) {
-                      Notify.error(context, "Could not save selected avatar.");
-                    }
-                  }
-                },
-                child: Container(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: auth.profileImageUrl == avatars[idx]
-                          ? t.primary
-                          : t.border,
-                      width: 2,
+              itemCount: AvatarPreset.values.length,
+              itemBuilder: (ctx, idx) {
+                final avatar = AvatarPreset.values[idx];
+                final isSelected = selected == avatar;
+                return Semantics(
+                  label: avatar.label,
+                  selected: isSelected,
+                  button: true,
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () async {
+                      Navigator.pop(ctx);
+                      try {
+                        await auth.updateUserProfile(
+                          imageUrl: avatar.profileValue,
+                        );
+                        if (mounted) Notify.success(context, "Avatar updated!");
+                      } catch (_) {
+                        if (mounted) {
+                          Notify.error(context, "Could not save selected avatar.");
+                        }
+                      }
+                    },
+                    child: ExcludeSemantics(
+                      child: Avatar(
+                        imageUrl: avatar.profileValue,
+                        isCircle: true,
+                        border: Border.all(
+                          color: isSelected ? t.accentGreen : t.border,
+                          width: isSelected ? 2 : 1,
+                        ),
+                      ),
                     ),
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.network(avatars[idx]),
-                  ),
-                ),
-              ),
+                );
+              },
             ),
             const SizedBox(height: 24),
           ],
@@ -1005,6 +1005,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
     Notify.info(context, 'Checking for updates…');
     final service = UpdateService.shared;
     try {
+      final download = await service.refreshDownload();
+      if (!mounted) return;
+      if (download != null && download.stage != UpdateDownloadStage.failed) {
+        await showUpdateDownload(context, service);
+        return;
+      }
       final update = await service.checkForUpdate(force: true);
       if (!mounted) return;
       if (update == null) {
@@ -1012,7 +1018,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       } else {
         final confirmed = await showUpdateDetails(context, update);
         if (confirmed && mounted) {
-          await downloadAndInstallUpdate(context, service, update);
+          await startUpdateDownload(context, service, update);
         }
       }
     } catch (_) {
@@ -1157,7 +1163,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             imageUrl: auth.profileImageUrl,
                             name: auth.displayName,
                             size: 88,
-                            borderRadius: 20,
+                            isCircle: true,
                           ),
                           Positioned(
                             bottom: 4,

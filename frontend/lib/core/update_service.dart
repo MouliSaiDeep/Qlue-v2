@@ -1,10 +1,11 @@
-import 'dart:io';
+import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 
 /// Details of a newer release found on GitHub.
 class UpdateInfo {
@@ -13,6 +14,7 @@ class UpdateInfo {
   final String releaseNotes; // release body (may be empty)
   final int sizeBytes; // apk asset size, 0 if unknown
   final DateTime? publishedAt;
+  final String? sha256;
 
   const UpdateInfo({
     required this.version,
@@ -20,15 +22,39 @@ class UpdateInfo {
     required this.releaseNotes,
     required this.sizeBytes,
     this.publishedAt,
+    this.sha256,
   });
 
   String get versionLabel => sizeBytes > 0
-      ? 'Version $version (${(sizeBytes / (1024 * 1024)).toStringAsFixed(1)} MB)'
+      ? 'Version $version (${updateMegabytes(sizeBytes)} MB)'
       : 'Version $version';
 }
 
+String updateMegabytes(int bytes) => (bytes / 1000000).toStringAsFixed(1);
+
 /// Outcome of handing the downloaded APK to the OS installer.
 enum InstallOutcome { launched, permissionDenied, failed }
+
+enum UpdateDownloadStage { downloading, paused, ready, failed }
+
+class UpdateDownload {
+  UpdateDownload.fromMap(Map<Object?, Object?> data)
+    : version = data['version'] as String,
+      stage = UpdateDownloadStage.values.byName(data['state'] as String),
+      received = data['received'] as int,
+      total = data['total'] as int;
+
+  final String version;
+  final UpdateDownloadStage stage;
+  final int received;
+  final int total;
+
+  bool get active =>
+      stage == UpdateDownloadStage.downloading ||
+      stage == UpdateDownloadStage.paused;
+  double? get fraction =>
+      total > 0 ? (received / total).clamp(0, 1).toDouble() : null;
+}
 
 /// Self-update against the app's own public GitHub Releases.
 ///
@@ -45,6 +71,7 @@ class UpdateService {
   static const String _apkAssetName = 'qlue.apk'; // compared case-insensitively
   static const _checkInterval = Duration(minutes: 5);
   static const _checkTimeout = Duration(seconds: 15);
+  static const _downloads = MethodChannel('qlue/update_download');
 
   static final shared = UpdateService();
   static bool get isSupported =>
@@ -55,6 +82,10 @@ class UpdateService {
   DateTime? _lastCheckedAt;
   final _availableUpdate = ValueNotifier<UpdateInfo?>(null);
   ValueListenable<UpdateInfo?> get availableUpdate => _availableUpdate;
+  final _download = ValueNotifier<UpdateDownload?>(null);
+  ValueListenable<UpdateDownload?> get download => _download;
+  Future<UpdateDownload?>? _pendingDownloadRead;
+  Timer? _downloadPoll;
 
   UpdateService([Dio? dio])
     : _dio = dio ?? Dio(BaseOptions(connectTimeout: _checkTimeout));
@@ -116,34 +147,70 @@ class UpdateService {
     if (url == null) return null; // release exists but has no installable APK
 
     final publishedAt = data['published_at'];
+    final digest = apk?['digest'];
     return UpdateInfo(
       version: latest,
       downloadUrl: url,
       releaseNotes: ((data['body'] as String?) ?? '').trim(),
       sizeBytes: (apk?['size'] as int?) ?? 0,
+      sha256:
+          digest is String && RegExp(r'^sha256:[a-f0-9]{64}$').hasMatch(digest)
+          ? digest.substring(7)
+          : null,
       publishedAt: publishedAt is String
           ? DateTime.tryParse(publishedAt)
           : null,
     );
   }
 
-  /// Downloads the APK to a private cache dir, returning its local path.
-  Future<String> downloadApk(
-    String url, {
-    void Function(int received, int total)? onProgress,
-  }) async {
-    final dir = await getTemporaryDirectory();
-    final path = '${dir.path}/Qlue-update.apk';
-    final existing = File(path);
-    if (await existing.exists()) {
-      await existing.delete(); // never install a stale/partial file
-    }
-    await _dio.download(url, path, onReceiveProgress: onProgress);
-    return path;
+  Future<void> startDownload(UpdateInfo update) async {
+    await _pendingDownloadRead;
+    final data = await _downloads.invokeMethod<Map<Object?, Object?>>('start', {
+      'url': update.downloadUrl,
+      'version': update.version,
+      'size': update.sizeBytes,
+      'digest': update.sha256,
+    });
+    _publishDownload(data);
   }
 
-  /// Opens the downloaded APK with the system package installer.
-  Future<InstallOutcome> installApk(String path) async {
+  Future<UpdateDownload?> refreshDownload() {
+    return _pendingDownloadRead ??= _readDownload().whenComplete(() {
+      _pendingDownloadRead = null;
+    });
+  }
+
+  Future<UpdateDownload?> _readDownload() async {
+    _downloadPoll?.cancel();
+    try {
+      _publishDownload(
+        await _downloads.invokeMethod<Map<Object?, Object?>>('status'),
+      );
+    } on PlatformException {
+      _scheduleDownloadRead();
+    }
+    return _download.value;
+  }
+
+  void _publishDownload(Map<Object?, Object?>? data) {
+    _download.value = data == null ? null : UpdateDownload.fromMap(data);
+    _scheduleDownloadRead();
+  }
+
+  void _scheduleDownloadRead() {
+    _downloadPoll?.cancel();
+    if (_download.value?.active != true) return;
+    _downloadPoll = Timer(const Duration(seconds: 1), () {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) {
+        unawaited(refreshDownload());
+      }
+    });
+  }
+
+  Future<InstallOutcome> installDownloadedUpdate() async {
+    final path = await _downloads.invokeMethod<String>('prepareInstall');
+    if (path == null) return InstallOutcome.failed;
     final result = await OpenFilex.open(
       path,
       type: 'application/vnd.android.package-archive',

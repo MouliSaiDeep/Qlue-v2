@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:frontend/components/data_loading.dart';
 import 'package:frontend/components/glass_card.dart';
 import 'package:frontend/components/avatar.dart';
 import 'package:frontend/components/spider_chart.dart';
 import 'package:frontend/core/theme.dart';
 import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
+import 'package:network_image_mock/network_image_mock.dart';
 import 'dart:io';
 
 void main() {
@@ -64,6 +66,72 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('M'), findsOneWidget);
+    });
+
+    testWidgets('Avatar border overlays the full-size photo or initials', (
+      tester,
+    ) async {
+      await mockNetworkImagesFor(() async {
+        const photo = 'https://example.test/candidate.jpg';
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Row(
+                children: [
+                  Avatar(
+                    name: 'Neha Iyengar',
+                    isCircle: true,
+                    border: Border.all(width: 4),
+                  ),
+                  Avatar(
+                    imageUrl: photo,
+                    isCircle: true,
+                    border: Border.all(width: 4),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final initials = find.descendant(
+          of: find.byType(Avatar).first,
+          matching: find.byType(ColoredBox),
+        );
+        expect(find.text('NI'), findsOneWidget);
+        expect(tester.getSize(initials), const Size.square(80));
+        final photoView = find.byWidgetPredicate(
+          (widget) => widget is Image && widget.image == const NetworkImage(photo),
+        );
+        expect(tester.getSize(photoView), const Size.square(80));
+        expect(tester.widget<Image>(photoView).fit, BoxFit.cover);
+      });
+    });
+
+    testWidgets('The loading shimmer respects reduced motion', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        const AppThemeColorsProvider(
+          colors: AppThemeColors.dark,
+          child: MaterialApp(
+            home: Scaffold(
+              body: MediaQuery(
+                data: MediaQueryData(disableAnimations: true),
+                child: LoadingRows(label: 'Loading recent activity'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(ShaderMask), findsNothing);
+      final reduced = find.bySemanticsLabel('Loading recent activity');
+      expect(reduced, findsOneWidget);
+      expect(tester.getSemantics(reduced).value, isEmpty);
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
     });
 
     testWidgets('SpiderChart renders with reduceMotion and fewer than 3 axes', (WidgetTester tester) async {

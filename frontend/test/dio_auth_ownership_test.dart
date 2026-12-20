@@ -264,6 +264,39 @@ void main() {
   });
 
   testWidgets(
+    'concurrent requests share a token read and cancel independently',
+    (t) async {
+      final token = Completer<String?>();
+      when(() => a.getIdToken(false)).thenAnswer((_) => token.future);
+      final cancel = CancelToken();
+      final cancelled = Result();
+      final active = Result();
+      final cancelledDone = cancelled.observe(
+        client.dio.get('/dashboard/summary', cancelToken: cancel),
+      );
+      final activeDone = active.observe(client.dio.get('/session/history'));
+      await flush(t);
+      verify(() => a.getIdToken(false)).called(1);
+
+      cancel.cancel();
+      await flush(t);
+      await cancelledDone;
+      expect((cancelled.error as DioException).type, DioExceptionType.cancel);
+      expect(active.settled, isFalse);
+
+      token.complete('A-initial');
+      await flush(t);
+      await activeDone;
+      expect(active.response?.statusCode, 200);
+      expect(transport.sent.single['path'], '/session/history');
+      expect(
+        transport.sent.single['headers']['Authorization'],
+        'Bearer A-initial',
+      );
+    },
+  );
+
+  testWidgets(
     'same-login 401 replays original body and idempotency once; no retry header',
     (t) async {
       transport = Transport(

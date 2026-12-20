@@ -66,7 +66,7 @@ class DashboardProvider extends ChangeNotifier {
   // switching screens. Silent fetches never toggle isLoading (no spinner or
   // empty-state flicker) and keep the last good data on transient errors.
   Timer? _autoRefreshTimer;
-  DateTime? _lastFetchedAt;
+  DateTime? _lastRefreshAt;
   Future<void>? _dashboardFetch;
   static const Duration autoRefreshInterval = Duration(seconds: 45);
   static const Duration _minRefreshGap = Duration(seconds: 10);
@@ -112,7 +112,7 @@ class DashboardProvider extends ChangeNotifier {
     (summary) {
       _summary = summary;
       _hasLoadedOnce = true;
-      _lastFetchedAt = DateTime.now();
+      _lastRefreshAt = DateTime.now();
     },
     hasData: _hasLoadedOnce,
     failureMessage: 'Failed to load dashboard data.',
@@ -182,10 +182,14 @@ class DashboardProvider extends ChangeNotifier {
   /// Immediate silent refresh, throttled so rapid tab switches don't spam
   /// the backend (and the AWS bill).
   Future<void> refreshNow() async {
-    final last = _lastFetchedAt;
-    if (last != null && DateTime.now().difference(last) < _minRefreshGap) {
+    final pending = _dashboardFetch;
+    if (pending != null) return pending;
+    final now = DateTime.now();
+    final last = _lastRefreshAt;
+    if (last != null && now.difference(last) < _minRefreshGap) {
       return;
     }
+    _lastRefreshAt = now;
     await fetchDashboardData(silent: true);
   }
 

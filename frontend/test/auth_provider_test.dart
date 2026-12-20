@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:frontend/context/auth_provider.dart';
+import 'package:frontend/core/constants/api_constants.dart';
 
 // Inject a mock FirebaseAuth so AuthProvider can be constructed without the
 // Firebase platform being initialized.
@@ -36,6 +37,35 @@ void main() {
     test('login method should exist', () {
       final authProvider = AuthProvider(auth: mockAuth);
       expect(authProvider.login, isNotNull);
+    });
+
+    testWidgets('restored sign-in is ready while backend sync is pending', (
+      tester,
+    ) async {
+      final user = MockUser();
+      final api = MockDio();
+      final sync = Completer<Response<dynamic>>();
+      when(
+        () => mockAuth.authStateChanges(),
+      ).thenAnswer((_) => Stream<User?>.value(user));
+      when(() => user.uid).thenReturn('uid-1');
+      when(() => user.emailVerified).thenReturn(true);
+      when(
+        () => api.post(ApiConstants.authSync),
+      ).thenAnswer((_) => sync.future);
+      final auth = AuthProvider(auth: mockAuth, api: api);
+      try {
+        expect(auth.isInitializing, isTrue);
+        await tester.pump();
+
+        expect(auth.isInitializing, isFalse);
+        expect(auth.isAuthenticated, isTrue);
+        expect(sync.isCompleted, isFalse);
+        verify(() => api.post(ApiConstants.authSync)).called(1);
+      } finally {
+        auth.dispose();
+        sync.complete(Response(requestOptions: RequestOptions()));
+      }
     });
 
     test('updateUserProfile saves custom photoUrl even if Firebase updatePhotoURL throws', () async {

@@ -60,7 +60,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         if (!mounted || !confirmed || _installing) return;
         setState(() => _installing = true);
         try {
-          await downloadAndInstallUpdate(context, UpdateService.shared, update);
+          await startUpdateDownload(context, UpdateService.shared, update);
         } finally {
           if (mounted) setState(() => _installing = false);
         }
@@ -119,14 +119,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 }
                 if (error != null) {
                   return DataLoadError(message: error, onRetry: inbox.retry);
-                }
-                if (inbox.isLoading) {
-                  return const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: LinearProgressIndicator(
-                      semanticsLabel: 'Loading notifications',
-                    ),
-                  );
                 }
                 if (inbox.canLoadOlder) {
                   return Center(

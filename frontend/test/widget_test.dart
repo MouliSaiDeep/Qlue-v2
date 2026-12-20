@@ -18,12 +18,16 @@ void main() {
     when(() => mockAuth.isAuthenticated).thenReturn(false);
     when(() => mockAuth.addListener(any())).thenReturn(null);
     when(() => mockAuth.removeListener(any())).thenReturn(null);
+    final splashFinished = ValueNotifier(false);
+    final router = buildAppRouter(mockAuth, splashFinished: splashFinished);
+    addTearDown(splashFinished.dispose);
+    addTearDown(router.dispose);
 
     // Build our app and trigger a frame.
     await tester.pumpWidget(
       ChangeNotifierProvider<local.AuthProvider>.value(
         value: mockAuth,
-        child: MaterialApp.router(routerConfig: buildAppRouter(mockAuth)),
+        child: MaterialApp.router(routerConfig: router),
       ),
     );
 

@@ -3,6 +3,7 @@ package com.qlue.sloths1
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 
 class MainActivity : FlutterActivity() {
     private var interviewAudio: InterviewAudioCapture? = null
@@ -10,6 +11,31 @@ class MainActivity : FlutterActivity() {
     private var awsPcm: AwsPcmCapture? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        val updates = UpdateDownloads(applicationContext)
+        val updateChannel = MethodChannel(
+            messenger, "qlue/update_download", StandardMethodCodec.INSTANCE,
+            messenger.makeBackgroundTaskQueue(),
+        )
+        updateChannel.setMethodCallHandler { call, result ->
+            try {
+                synchronized(UpdateDownloads.lock) {
+                    when (call.method) {
+                        "status" -> result.success(updates.status())
+                        "start" -> result.success(updates.start(
+                            requireNotNull(call.argument<String>("url")),
+                            requireNotNull(call.argument<String>("version")),
+                            call.argument<Number>("size")?.toLong() ?: 0,
+                            call.argument<String>("digest"),
+                        ))
+                        "prepareInstall" -> result.success(updates.prepareInstall())
+                        else -> result.notImplemented()
+                    }
+                }
+            } catch (error: Exception) {
+                result.error("update_download", "Could not complete the update request.", null)
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "qlue/speech_review")
             .setMethodCallHandler { call, result ->
                 if (call.method == "enabled") result.success(intent.getBooleanExtra("speech_review", false) &&

@@ -282,8 +282,15 @@ class _DashboardScreenState extends State<DashboardScreen>
                         ),
                         const SizedBox(height: 20),
                         if (dashboard.isRadarLoading)
-                          const LinearProgressIndicator(
-                            semanticsLabel: 'Loading performance radar',
+                          const LoadingShimmer(
+                            label: 'Loading performance radar',
+                            child: Center(
+                              child: LoadingShape(
+                                width: 134,
+                                height: 134,
+                                radius: 67,
+                              ),
+                            ),
                           )
                         else if (dashboard.radarError case final error?)
                           _sectionError(t, error, dashboard.loadRadar)
@@ -488,9 +495,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
                 sliver: dashboard.isRecentLoading
                     ? const SliverToBoxAdapter(
-                        child: LinearProgressIndicator(
-                          semanticsLabel: 'Loading recent activity',
-                        ),
+                        child: LoadingRows(label: 'Loading recent activity'),
                       )
                     : dashboard.recentError != null
                     ? SliverToBoxAdapter(

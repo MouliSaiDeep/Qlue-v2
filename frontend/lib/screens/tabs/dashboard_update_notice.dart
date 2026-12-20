@@ -39,6 +39,7 @@ class _DashboardUpdateNoticeState extends State<DashboardUpdateNotice> {
   }
 
   Future<void> _checkForUpdate() async {
+    unawaited(_service.refreshDownload());
     if (_checking) return;
     _checking = true;
     try {
@@ -54,7 +55,7 @@ class _DashboardUpdateNoticeState extends State<DashboardUpdateNotice> {
     if (_updating) return;
     setState(() => _updating = true);
     try {
-      await downloadAndInstallUpdate(context, _service, update);
+      await startUpdateDownload(context, _service, update);
     } finally {
       if (mounted) setState(() => _updating = false);
     }
@@ -63,11 +64,68 @@ class _DashboardUpdateNoticeState extends State<DashboardUpdateNotice> {
   @override
   Widget build(BuildContext context) {
     if (!UpdateService.isSupported) return const SizedBox.shrink();
-    return ValueListenableBuilder<UpdateInfo?>(
-      valueListenable: _service.availableUpdate,
-      builder: (context, update, _) => update == null
-          ? const SizedBox.shrink()
-          : _buildNotice(context, update),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        _service.availableUpdate,
+        _service.download,
+      ]),
+      builder: (context, _) {
+        final download = _service.download.value;
+        final update = _service.availableUpdate.value;
+        if (download != null && download.stage != UpdateDownloadStage.failed) {
+          return _buildDownloadNotice(context, download);
+        }
+        return update == null
+            ? const SizedBox.shrink()
+            : _buildNotice(context, update);
+      },
+    );
+  }
+
+  Widget _buildDownloadNotice(BuildContext context, UpdateDownload download) {
+    final t = AppThemeColors.of(context);
+    final ready = download.stage == UpdateDownloadStage.ready;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+      child: GlassCard(
+        hasMetallicBorder: true,
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    ready ? 'Update ready' : 'Update in progress',
+                    style: TextStyle(
+                      color: t.text,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Version ${download.version}',
+                    style: TextStyle(color: t.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: _updating
+                  ? null
+                  : () async {
+                      setState(() => _updating = true);
+                      try {
+                        await showUpdateDownload(context, _service);
+                      } finally {
+                        if (mounted) setState(() => _updating = false);
+                      }
+                    },
+              child: Text(ready ? 'Install' : 'View progress'),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -123,7 +181,7 @@ class _DashboardUpdateNoticeState extends State<DashboardUpdateNotice> {
                 children: [
                   FilledButton(
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.moduleResume,
+                      backgroundColor: AppColors.primary500,
                       foregroundColor: Colors.white,
                     ),
                     onPressed: _updating ? null : () => _startUpdate(update),

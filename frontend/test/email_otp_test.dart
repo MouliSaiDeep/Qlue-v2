@@ -217,7 +217,8 @@ void main() {
     when(() => auth.currentUser).thenReturn(user);
     when(() => auth.otpChallengeId).thenReturn('a' * 32);
     when(() => auth.otpResendAt).thenReturn(null);
-    final router = buildAppRouter(auth);
+    final splashFinished = ValueNotifier(true);
+    final router = buildAppRouter(auth, splashFinished: splashFinished);
     await tester.pumpWidget(
       AppThemeColorsProvider(
         colors: AppThemeColors.dark,
@@ -234,6 +235,7 @@ void main() {
     expect(find.text('Verify your email'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     router.dispose();
+    splashFinished.dispose();
   });
   testWidgets(
     'registration failure remains on the form instead of showing success',
