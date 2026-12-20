@@ -7,6 +7,8 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/data_loading.dart';
+import '../../components/glass_card.dart';
+import '../../components/glass_controls.dart';
 import '../../components/spectral_background.dart';
 import '../../context/job_match_provider.dart';
 import '../../core/responsive.dart';
@@ -30,6 +32,7 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
   DateTime? _pollUntil;
   Timer? _poll;
   bool _loading = false;
+  bool _loadingMore = false;
   late int _pasteRequest = widget.usePaste ? 1 : 0;
   bool _loadedMore = false;
   bool _failedPage = false;
@@ -55,6 +58,7 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
     _poll?.cancel();
     setState(() {
       _loading = true;
+      _loadingMore = more;
       if (!polling) _error = null;
     });
     try {
@@ -103,7 +107,12 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
         });
       }
     } finally {
-      if (mounted && request == _request) setState(() => _loading = false);
+      if (mounted && request == _request) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+        });
+      }
     }
   }
 
@@ -141,18 +150,14 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
           backgroundColor: Colors.transparent,
           leadingWidth: 58,
           centerTitle: true,
-          leading: Padding(
-            padding: const EdgeInsets.only(left: 8),
-            child: IconButton.outlined(
+          leading: Center(
+            child: AppIconButton(
               tooltip: 'Back',
-              style: IconButton.styleFrom(
-                backgroundColor: colors.bgSecondary,
-                foregroundColor: colors.text,
-                side: BorderSide(color: colors.border),
-              ),
-              onPressed: () =>
+              color: colors.text,
+              onTap: () =>
                   context.canPop() ? context.pop() : context.go('/practice'),
-              icon: const Icon(FeatherIcons.arrowLeft, size: 19),
+              icon: FeatherIcons.arrowLeft,
+              iconSize: 19,
             ),
           ),
           title: Text(
@@ -301,11 +306,12 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
                             ),
                             child: const Text('Load more'),
                           ),
-                        if (_loading &&
-                            (_sessions == null || _nextCursor != null))
-                          LinearProgressIndicator(
-                            color: accent,
-                            semanticsLabel: 'Loading saved analyses',
+                        if (_sessions == null && _error == null)
+                          const LoadingRows(label: 'Loading saved analyses')
+                        else if (_loadingMore)
+                          const LoadingRows(
+                            label: 'Loading more saved analyses',
+                            count: 1,
                           ),
                       ],
                     ),
@@ -328,15 +334,13 @@ class _SavedJobMatchesScreenState extends State<SavedJobMatchesScreen> {
     int? score,
   }) {
     final accent = colors.isDark ? colors.accentGreen : AppColors.primary600;
-    final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(14),
-      side: BorderSide(color: colors.border),
-    );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+    return GlassCard(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
+      borderRadius: 16,
       child: Material(
-        color: colors.bgSecondary,
-        shape: shape,
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

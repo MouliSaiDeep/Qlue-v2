@@ -86,6 +86,7 @@ function state(user, saved = savedAnalysis(user), id) {
     matchedSkills: saved.matchedSkills,
     missingSkills: saved.missingSkills,
     expectedQuestions: saved.expectedQuestions,
+    suggestedAnswers: saved.suggestedAnswers || [],
     regenerationsRemaining: Math.max(0, REGENERATION_LIMIT - saved.regenerationCount)
   };
   return {analysis, ...status(user, id)};

@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import '../../components/data_loading.dart';
+import '../../components/glass_card.dart';
+import '../../components/glass_controls.dart';
 import '../../components/illustrated_state.dart';
 import '../../components/spectral_background.dart';
 import '../../context/job_match_provider.dart';
@@ -39,68 +41,89 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
     final result = state?.result;
     final error = match.error ?? state?.problem;
 
-    return SpectralBackground(
-      child: Scaffold(
-        backgroundColor: t.isDark ? Colors.transparent : t.bg,
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leadingWidth: 52,
-          titleSpacing: 0,
-          leading: IconButton(
-            tooltip: 'Back',
-            onPressed: () =>
-                context.canPop() ? context.pop() : context.go('/job-match'),
-            icon: Icon(FeatherIcons.arrowLeft, color: t.text, size: 20),
-          ),
-          title: Text(
-            'Job Match',
-            style: TextStyle(
-              fontSize: 19,
-              fontWeight: FontWeight.w800,
-              color: t.text,
-            ),
-          ),
-          centerTitle: false,
-        ),
-        body: result != null
-            ? JobMatchResults(result: result, match: match)
-            : state?.pending != null
-            ? _progress(t, match)
-            : state == null && error == null
-            ? const Center(
-                child: CircularProgressIndicator(
-                  semanticsLabel: 'Loading Job Match',
-                ),
-              )
-            : CustomScrollView(
-                slivers: [
-                  CenteredStateSliver(
-                    bottomPadding: 0,
-                    child: state?.canPasteText == true
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              DataLoadError(
-                                message:
-                                    error ?? 'Saved analysis is unavailable.',
-                                onRetry: match.refresh,
-                              ),
-                              TextButton(
-                                onPressed: () => context.canPop()
-                                    ? context.pop(true)
-                                    : context.go('/job-match?source=paste'),
-                                child: const Text('Paste description'),
-                              ),
-                            ],
-                          )
-                        : DataLoadError(
-                            message: error ?? 'Saved analysis is unavailable.',
-                            onRetry: match.refresh,
-                          ),
-                  ),
-                ],
+    return DefaultTabController(
+      length: 2,
+      child: SpectralBackground(
+        child: Scaffold(
+          backgroundColor: t.isDark ? Colors.transparent : t.bg,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leadingWidth: 52,
+            titleSpacing: 0,
+            leading: Center(
+              child: AppIconButton(
+                tooltip: 'Back',
+                onTap: () =>
+                    context.canPop() ? context.pop() : context.go('/job-match'),
+                icon: FeatherIcons.arrowLeft,
+                color: t.text,
               ),
+            ),
+            title: Text(
+              'Job Match',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.w800,
+                color: t.text,
+              ),
+            ),
+            centerTitle: false,
+          ),
+          body: result != null
+              ? JobMatchResults(result: result, match: match)
+              : state?.pending != null
+              ? _progress(t, match)
+              : state == null && error == null
+              ? Column(
+                  children: [
+                    const JobMatchTabBar(),
+                    Expanded(
+                      child: TabBarView(
+                        children: [
+                          _tabBody(
+                            'analysis-loading',
+                            const _AnalysisShimmer(),
+                          ),
+                          _tabBody(
+                            'questions-loading',
+                            const ExpectedQuestionsShimmer(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : CustomScrollView(
+                  slivers: [
+                    CenteredStateSliver(
+                      bottomPadding: 0,
+                      child: state?.canPasteText == true
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                DataLoadError(
+                                  message:
+                                      error ?? 'Saved analysis is unavailable.',
+                                  onRetry: match.refresh,
+                                ),
+                                TextButton(
+                                  onPressed: () => context.canPop()
+                                      ? context.pop(true)
+                                      : context.go('/job-match?source=paste'),
+                                  child: const Text('Paste description'),
+                                ),
+                              ],
+                            )
+                          : DataLoadError(
+                              message:
+                                  error ?? 'Saved analysis is unavailable.',
+                              onRetry: match.refresh,
+                            ),
+                    ),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -121,7 +144,7 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
     Column(
       children: [
         const SizedBox(height: 48),
-        const CircularProgressIndicator(semanticsLabel: 'Analyzing Job Match'),
+        const _AnalysisShimmer(),
         const SizedBox(height: 20),
         Text(
           'Analyzing your match',
@@ -173,6 +196,40 @@ class _JobMatchScreenState extends State<JobMatchScreen> {
         ),
         ?action,
       ],
+    ),
+  );
+}
+
+class _AnalysisShimmer extends StatelessWidget {
+  const _AnalysisShimmer();
+
+  @override
+  Widget build(BuildContext context) => const GlassCard(
+    hasMetallicBorder: true,
+    child: LoadingShimmer(
+      label: 'Loading match analysis',
+      child: Row(
+        children: [
+          LoadingShape(width: 52, height: 52, radius: 26),
+          SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FractionallySizedBox(
+                  widthFactor: 0.81,
+                  child: LoadingShape(height: 10),
+                ),
+                SizedBox(height: 8),
+                FractionallySizedBox(
+                  widthFactor: 0.52,
+                  child: LoadingShape(height: 8),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 }

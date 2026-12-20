@@ -22,6 +22,24 @@ function textList(raw, maxItems, maxLength) {
     .map(value => value.trim().slice(0, maxLength)).filter(Boolean))].slice(0, maxItems);
 }
 
+function practiceQuestions(raw) {
+  const cards = new Map();
+  if (Array.isArray(raw)) {
+    for (const entry of raw) {
+      const text = typeof entry === 'string' ? entry : entry?.question;
+      if (typeof text !== 'string') continue;
+      const question = text.trim().slice(0, 350);
+      if (!question || cards.has(question)) continue;
+      cards.set(question, textList(entry?.suggestedPoints, 3, 200));
+      if (cards.size === 6) break;
+    }
+  }
+  return {
+    expectedQuestions: [...cards.keys()],
+    suggestedAnswers: [...cards.values()]
+  };
+}
+
 async function analyze(event, { previous, saveSession } = {}) {
   try {
     const body = JSON.parse(event.body || '{}');
@@ -127,9 +145,9 @@ async function analyze(event, { previous, saveSession } = {}) {
   "missingSkills": ["string"],      // up to 6 requirements the candidate lacks
   "verdict": "string",              // one encouraging sentence summarizing the fit
   "jdSummary": "string",            // condensed job description: role, seniority, core responsibilities and requirements, max 1200 characters
-  "expectedQuestions": ["string"]  // six distinct, concise interview practice questions tailored to this job and resume
+  "expectedQuestions": [{"question": "string", "suggestedPoints": ["string"]}]  // six distinct interview questions and up to three short talking points for each
 }
-Score honestly: 80+ only for strong overlap of core requirements, 50-79 for partial fit, below 50 for weak fit. Ask about core responsibilities, evidence of relevant experience, and meaningful gaps without assuming the candidate has experience not present on the resume. If prior practice questions are supplied, vary the questions while staying anchored to the same role.`;
+Score honestly: 80+ only for strong overlap of core requirements, 50-79 for partial fit, below 50 for weak fit. Ask about core responsibilities, evidence of relevant experience, and meaningful gaps without assuming the candidate has experience not present on the resume. Each suggested point should be under 160 characters and help the candidate structure their own answer. Use steps, considerations, or prompts for an example from their experience. Do not write a first-person script, claim the candidate did something, or supply invented outcomes. If prior practice questions are supplied, vary the questions while staying anchored to the same role.`;
 
     const messages = [{
       role: 'user',
@@ -138,7 +156,7 @@ Score honestly: 80+ only for strong overlap of core requirements, 50-79 for part
       }]
     }];
 
-    const bedrockResult = await invokeModel(undefined, { system: systemPrompt, messages, max_tokens: 1300 });
+    const bedrockResult = await invokeModel(undefined, { system: systemPrompt, messages, max_tokens: 2400 });
     const responseText = bedrockResult.content?.[0]?.text || '';
 
     let analysis;
@@ -158,9 +176,9 @@ Score honestly: 80+ only for strong overlap of core requirements, 50-79 for part
 
     const matchScore = Math.max(0, Math.min(100, Math.round(Number(analysis.matchScore) || 0)));
     const eligible = matchScore >= JD_MATCH_THRESHOLD;
-    const expectedQuestions = textList(analysis.expectedQuestions, 6, 350);
+    const practice = practiceQuestions(analysis.expectedQuestions);
     const jdSummary = typeof analysis.jdSummary === 'string' ? analysis.jdSummary.trim().slice(0, 1500) : '';
-    if (saveSession && (!jdSummary || !expectedQuestions.length)) {
+    if (saveSession && (!jdSummary || !practice.expectedQuestions.length)) {
       return internalError('The analysis did not include practice questions. Try again.');
     }
     const result = {
@@ -173,7 +191,7 @@ Score honestly: 80+ only for strong overlap of core requirements, 50-79 for part
       matchedSkills: textList(analysis.matchedSkills, 6, 240),
       missingSkills: textList(analysis.missingSkills, 6, 240),
       verdict: typeof analysis.verdict === 'string' ? analysis.verdict.trim().slice(0, 500) : '',
-      expectedQuestions
+      ...practice
     };
 
     // 4. Persist for initializeSession (JD module) to pick up

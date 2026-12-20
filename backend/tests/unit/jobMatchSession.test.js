@@ -56,7 +56,8 @@ it('reopens the saved result with questions without submitting paid work', async
 it('lists summaries newest first and reads an older result by the authenticated owner and ID', async () => {
   const older = {...saved, analysisId: 'jd-1765843200000-12345678-1234-1234-1234-123456789abc',
     roleTitle: 'Mobile developer', matchScore: 72, createdAt: '2025-12-16T00:00:00.000Z',
-    expectedQuestions: ['How would you ship an app update?']};
+    expectedQuestions: ['How would you ship an app update?'],
+    suggestedAnswers: [['Explain how you would stage and monitor the rollout.']]};
   const cursor = '1765843200000-12345678-1234-1234-1234-123456789abc';
   query.mockResolvedValueOnce({success: true, data: [saved, older], lastEvaluatedKey: {sessionKey: cursor}});
   const page = payload(await request({}, 'GET', undefined, '/jd/sessions'));
@@ -72,7 +73,8 @@ it('lists summaries newest first and reads an older result by the authenticated 
   expect(query.mock.calls[1][2].exclusiveStartKey).toEqual({userId: 'u1', sessionKey: cursor});
   get.mockResolvedValueOnce({success: true, data: older});
   const detail = payload(await request({}, 'GET', {analysisId: older.analysisId}));
-  expect(detail.analysis).toMatchObject({roleTitle: older.roleTitle, expectedQuestions: older.expectedQuestions});
+  expect(detail.analysis).toMatchObject({roleTitle: older.roleTitle, expectedQuestions: older.expectedQuestions,
+    suggestedAnswers: older.suggestedAnswers});
   expect(get).toHaveBeenCalledWith(sessions.TABLE, {userId: 'u1', sessionKey: cursor}, {consistentRead: true});
   expect((await request({}, 'GET', {analysisId: 'unknown'})).statusCode).toBe(404);
   expect(reserveQuota).not.toHaveBeenCalled();

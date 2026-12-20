@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:frontend/components/data_loading.dart';
+import 'package:frontend/components/glass_controls.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart' as lg;
 import 'package:mocktail/mocktail.dart';
 import 'package:provider/provider.dart';
 
@@ -18,6 +21,11 @@ class MockMatchService extends Mock implements JobMatchService {}
 
 class MockResumes extends Mock implements ResumeProvider {}
 
+Finder glassAroundText(String text) => find.ancestor(
+  of: find.text(text),
+  matching: find.byType(lg.GlassContainer),
+);
+
 JobMatchState saved({
   String id = 'jd-session-1',
   String title = 'Flutter engineer',
@@ -26,6 +34,7 @@ JobMatchState saved({
   String? pending,
   String? question,
   List<String>? questions,
+  List<List<String>>? suggestedAnswers,
 }) => JobMatchState.fromJson({
   'pending': pending,
   'analysis': {
@@ -40,6 +49,7 @@ JobMatchState saved({
     'missingSkills': ['Release management'],
     'expectedQuestions':
         questions ?? [question ?? 'How do you investigate slow startup?'],
+    'suggestedAnswers': ?suggestedAnswers,
     'regenerationsRemaining': remaining,
   },
 });
@@ -142,9 +152,9 @@ void main() {
           ),
         ],
       );
-      final analyze = find.widgetWithText(FilledButton, 'Analyze Match');
+      final analyze = find.widgetWithText(AppButton, 'Analyze Match');
       expect(analyze.hitTestable(), findsOneWidget);
-      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byType(LoadingRows), findsOneWidget);
       pendingList.completeError(StateError('Unavailable'));
       await tester.pumpAndSettle();
       expect(find.text('Saved analyses could not be loaded.'), findsOneWidget);
@@ -161,6 +171,25 @@ void main() {
       ).called(1);
     },
   );
+
+  testWidgets('keeps the questions tab selected while opening a saved result', (
+    tester,
+  ) async {
+    final service = MockMatchService();
+    final result = Completer<JobMatchState>();
+    when(
+      () => service.loadAnalysis('jd-session-1'),
+    ).thenAnswer((_) => result.future);
+    await mount(tester, JobMatchProvider(service: service), settle: false);
+    await tester.tap(find.text('Expected Questions'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.bySemanticsLabel('Loading expected questions'), findsOneWidget);
+    result.complete(saved());
+    await tester.pumpAndSettle();
+    expect(find.text('How do you investigate slow startup?'), findsOneWidget);
+    verifyNever(() => service.submit(any()));
+  });
 
   testWidgets('returns to the completed session after leaving while it runs', (
     tester,
@@ -204,6 +233,10 @@ void main() {
       await tester.tap(find.text('Expected Questions'));
       await tester.pumpAndSettle();
       expect(find.text('Question 1 of 3'), findsOneWidget);
+      expect(
+        find.text('Suggested answer unavailable for this saved question.'),
+        findsOneWidget,
+      );
       final next = find.text('Next question');
       await tester.ensureVisible(next);
       await tester.tap(next);
@@ -231,6 +264,55 @@ void main() {
     },
   );
 
+  testWidgets('saved flashcards reveal guidance and reset on navigation', (
+    tester,
+  ) async {
+    const firstQuestion = 'How do you investigate slow startup?';
+    const secondQuestion = 'How do you stage a mobile release?';
+    const firstPoint = 'Measure cold start on a physical device.';
+    const secondPoint = 'Start with a small rollout and monitor crashes.';
+    final service = MockMatchService();
+    when(() => service.loadAnalysis('jd-session-1')).thenAnswer(
+      (_) async => saved(
+        questions: [firstQuestion, secondQuestion],
+        suggestedAnswers: [
+          [firstPoint],
+          [secondPoint],
+        ],
+      ),
+    );
+    await mount(tester, JobMatchProvider(service: service));
+    await tester.tap(find.text('Expected Questions'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(firstPoint), findsNothing);
+    await tester.tap(find.text(firstQuestion));
+    await tester.pumpAndSettle();
+    expect(find.text('Suggested answer'), findsOneWidget);
+    expect(find.text(firstPoint), findsOneWidget);
+    expect(find.text(firstQuestion), findsNothing);
+
+    await tester.tap(find.text(firstPoint));
+    await tester.pumpAndSettle();
+    expect(find.text(firstQuestion), findsOneWidget);
+    expect(find.text(firstPoint), findsNothing);
+    await tester.tap(find.text(firstQuestion));
+    await tester.pumpAndSettle();
+
+    final next = find.text('Next question');
+    await tester.ensureVisible(next);
+    await tester.tap(next);
+    await tester.pumpAndSettle();
+    expect(find.text(secondQuestion), findsOneWidget);
+    expect(find.text('Suggested answer'), findsNothing);
+    await tester.tap(find.text(secondQuestion));
+    await tester.pumpAndSettle();
+    expect(find.text(secondPoint), findsOneWidget);
+    expect(find.text(firstPoint), findsNothing);
+    verify(() => service.loadAnalysis('jd-session-1')).called(1);
+    verifyNever(() => service.submit(any()));
+  });
+
   testWidgets(
     'reopening shows saved analysis and questions without regeneration',
     (tester) async {
@@ -250,10 +332,7 @@ void main() {
       router.push(JobMatchScreen.savedPath('jd-session-1'));
       await tester.pumpAndSettle();
       expect(find.text('82%'), findsOneWidget);
-      final start = find.widgetWithText(
-        FilledButton,
-        'Start Practice Interview',
-      );
+      final start = find.widgetWithText(AppButton, 'Start Practice Interview');
       expect(start.hitTestable(), findsOneWidget);
       await tester.tap(start);
       await tester.pumpAndSettle();
@@ -342,6 +421,8 @@ void main() {
       await mount(tester, JobMatchProvider(service: service), initialId: null);
       expect(find.text('Job Match'), findsOneWidget);
       expect(find.text('Saved analyses'), findsOneWidget);
+      expect(glassAroundText('RESUME'), findsOneWidget);
+      expect(glassAroundText('Flutter engineer'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Analyze Match')).dy,
         lessThan(tester.getTopLeft(find.text('Saved analyses')).dy),
@@ -362,9 +443,15 @@ void main() {
       await tester.tap(older);
       await tester.pumpAndSettle();
       expect(find.text('74%'), findsOneWidget);
+      expect(glassAroundText('Analysis'), findsNothing);
+      final tabBar = tester.widget<TabBar>(find.byType(TabBar));
+      expect(tabBar.indicator, isNull);
+      expect(tabBar.indicatorColor, AppThemeColors.dark.accentGreen);
+      expect(glassAroundText('74%'), findsOneWidget);
       await tester.tap(find.text('Expected Questions'));
       await tester.pumpAndSettle();
       expect(find.text('How would you stage a rollout?'), findsOneWidget);
+      expect(glassAroundText('How would you stage a rollout?'), findsOneWidget);
       verify(() => service.loadAnalysis('older')).called(1);
       verifyNever(() => service.submit(any()));
     },

@@ -18,6 +18,7 @@ class JobMatchResult {
       matched = _strings(json['matchedSkills']),
       gaps = _strings(json['missingSkills']),
       questions = _strings(json['expectedQuestions']),
+      suggestedAnswers = _suggestedAnswers(json),
       regenerationsRemaining =
           (json['regenerationsRemaining'] as num?)?.toInt() ?? 0;
 
@@ -25,9 +26,21 @@ class JobMatchResult {
   final int score, threshold, regenerationsRemaining;
   final bool eligible;
   final List<String> matched, gaps, questions;
+  final List<List<String>> suggestedAnswers;
 
   static List<String> _strings(Object? value) =>
       value is List ? List.unmodifiable(value.whereType<String>()) : const [];
+
+  static List<List<String>> _suggestedAnswers(Map<String, dynamic> json) {
+    final questions = json['expectedQuestions'];
+    final answers = json['suggestedAnswers'];
+    if (questions is! List || answers is! List) return const [];
+    return List.unmodifiable([
+      for (var i = 0; i < questions.length; i++)
+        if (questions[i] is String)
+          i < answers.length ? _strings(answers[i]) : const <String>[],
+    ]);
+  }
 }
 
 class JobMatchState {

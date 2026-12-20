@@ -1,11 +1,90 @@
+import 'dart:math' as math;
+
 import 'package:feather_icons/feather_icons.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
 
+import '../../components/data_loading.dart';
+import '../../components/glass_card.dart';
+import '../../components/glass_controls.dart';
+import '../../context/appearance_provider.dart';
 import '../../context/job_match_provider.dart';
 import '../../core/responsive.dart';
 import '../../core/services/job_match_service.dart';
 import '../../core/theme.dart';
+
+class JobMatchTabBar extends StatelessWidget {
+  const JobMatchTabBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppThemeColors.of(context);
+    final inset = Responsive.pagePadding(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 4),
+      child: ResponsiveCenter(
+        maxWidth: 580,
+        child: TabBar(
+          dividerColor: colors.border,
+          indicatorColor: colors.isDark
+              ? colors.accentGreen
+              : AppColors.primary600,
+          indicatorWeight: 2,
+          indicatorSize: TabBarIndicatorSize.tab,
+          labelColor: colors.text,
+          unselectedLabelColor: colors.textSecondary,
+          labelStyle: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+          labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+          tabs: const [
+            Tab(
+              height: 44,
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text('Analysis')),
+            ),
+            Tab(
+              height: 44,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text('Expected Questions'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ExpectedQuestionsShimmer extends StatelessWidget {
+  const ExpectedQuestionsShimmer({super.key});
+
+  @override
+  Widget build(BuildContext context) => const GlassCard(
+    hasMetallicBorder: true,
+    child: LoadingShimmer(
+      label: 'Loading expected questions',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          LoadingShape(width: 72, height: 8),
+          SizedBox(height: 15),
+          FractionallySizedBox(
+            widthFactor: 0.92,
+            child: LoadingShape(height: 10),
+          ),
+          SizedBox(height: 8),
+          FractionallySizedBox(
+            widthFactor: 0.65,
+            child: LoadingShape(height: 10),
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
 class JobMatchResults extends StatelessWidget {
   const JobMatchResults({super.key, required this.result, required this.match});
@@ -21,129 +100,89 @@ class JobMatchResults extends StatelessWidget {
     final pending = match.state?.pending;
     final problem = match.error ?? match.state?.problem;
     final inset = Responsive.pagePadding(context);
-    return DefaultTabController(
-      key: ValueKey(result.id),
-      length: 2,
-      child: Column(
-        children: [
+    return Column(
+      children: [
+        const JobMatchTabBar(),
+        if (_busy || problem != null)
           Padding(
             padding: EdgeInsets.fromLTRB(inset, 8, inset, 4),
             child: ResponsiveCenter(
               maxWidth: 580,
-              child: TabBar(
-                dividerColor: colors.border,
-                indicatorColor: _accent(colors),
-                indicatorWeight: 2,
-                indicatorSize: TabBarIndicatorSize.tab,
-                labelColor: colors.text,
-                unselectedLabelColor: colors.textSecondary,
-                labelStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-                labelPadding: const EdgeInsets.symmetric(horizontal: 6),
-                tabs: const [
-                  Tab(
-                    height: 44,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Analysis'),
-                    ),
-                  ),
-                  Tab(
-                    height: 44,
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text('Expected Questions'),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_busy || problem != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(inset, 8, inset, 4),
-              child: ResponsiveCenter(
-                maxWidth: 580,
-                child: Semantics(
-                  liveRegion: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_busy) ...[
-                        LinearProgressIndicator(
-                          color: colors.emeraldPrimary,
-                          backgroundColor: colors.border,
+              child: Semantics(
+                liveRegion: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_busy) ...[
+                      Text(
+                        pending == 'initial'
+                            ? 'Analyzing the new job…'
+                            : 'Regenerating analysis and questions…',
+                        style: TextStyle(
+                          color: colors.textSecondary,
+                          fontSize: 12,
                         ),
-                        const SizedBox(height: 8),
-                        Text(
-                          pending == 'initial'
-                              ? 'Analyzing the new job…'
-                              : 'Regenerating analysis and questions…',
-                          style: TextStyle(
-                            color: colors.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                      if (problem != null)
-                        Wrap(
-                          spacing: 8,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            Text(
-                              problem,
-                              style: TextStyle(
-                                color: colors.textSecondary,
-                                fontSize: 13,
-                              ),
+                      ),
+                    ],
+                    if (problem != null)
+                      Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            problem,
+                            style: TextStyle(
+                              color: colors.textSecondary,
+                              fontSize: 13,
                             ),
-                            if (match.error != null)
-                              TextButton(
-                                onPressed: match.refresh,
-                                style: TextButton.styleFrom(
-                                  foregroundColor: _accent(colors),
-                                ),
-                                child: const Text('Check status'),
+                          ),
+                          if (match.error != null)
+                            TextButton(
+                              onPressed: match.refresh,
+                              style: TextButton.styleFrom(
+                                foregroundColor: _accent(colors),
                               ),
-                          ],
-                        ),
-                    ],
-                  ),
+                              child: const Text('Check status'),
+                            ),
+                        ],
+                      ),
+                  ],
                 ),
               ),
             ),
-          Expanded(
-            child: TabBarView(
-              children: [
-                _analysis(context, colors),
-                _scrollTab(
-                  context,
-                  'questions',
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      _brief(context, colors, showScore: false),
-                      const SizedBox(height: 20),
-                      if (result.questions.isEmpty)
-                        Text(
-                          'Regenerate the match to add expected questions.',
-                          style: TextStyle(color: colors.textSecondary),
-                        )
-                      else
-                        _QuestionDeck(
-                          key: ValueKey(Object.hashAll(result.questions)),
-                          questions: result.questions,
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
           ),
-        ],
-      ),
+        Expanded(
+          child: TabBarView(
+            children: [
+              _analysis(context, colors),
+              _scrollTab(
+                context,
+                'questions',
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _brief(context, colors, showScore: false),
+                    const SizedBox(height: 20),
+                    if (result.questions.isEmpty && _busy)
+                      const ExpectedQuestionsShimmer()
+                    else if (result.questions.isEmpty)
+                      Text(
+                        'Regenerate the match to add expected questions.',
+                        style: TextStyle(color: colors.textSecondary),
+                      )
+                    else
+                      _QuestionDeck(
+                        key: ValueKey(Object.hashAll(result.questions)),
+                        questions: result.questions,
+                        suggestedAnswers: result.suggestedAnswers,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -220,26 +259,26 @@ class JobMatchResults extends StatelessWidget {
         : (colors.isDark ? colors.error : const Color(0xFFAB2929));
     final lead = colors.isDark ? const Color(0xFF091410) : AppColors.primary50;
     final far = colors.isDark ? const Color(0xFF183C2F) : AppColors.primary200;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(16),
+    return GlassCard(
+      borderRadius: 24,
+      padding: EdgeInsets.zero,
+      hasMetallicBorder: true,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final artWidth = (constraints.maxWidth * 0.54).clamp(114.0, 240.0);
           final artHeight = artWidth.clamp(0.0, showScore ? 210.0 : 150.0);
-          return DecoratedBox(
+          return Container(
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               gradient: RadialGradient(
                 center: const Alignment(0.75, -0.15),
                 radius: 0.9,
-                colors: [far, lead],
+                colors: [
+                  far.withValues(alpha: 0.64),
+                  lead.withValues(alpha: 0.24),
+                ],
               ),
-              border: Border.all(
-                color: Color.alphaBlend(
-                  _accent(colors).withValues(alpha: 0.18),
-                  colors.border,
-                ),
-              ),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
             ),
             child: Stack(
               children: [
@@ -501,30 +540,11 @@ class JobMatchResults extends StatelessWidget {
             ),
           ],
         ),
-        FilledButton.icon(
-          icon: const Icon(FeatherIcons.mic, size: 18),
-          label: const Text(
-            'Start Practice Interview',
-            textAlign: TextAlign.center,
-          ),
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 50),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
-            backgroundColor: colors.isDark
-                ? const Color(0xFFB6E9CD)
-                : AppColors.primary600,
-            foregroundColor: colors.isDark
-                ? AppColors.primary900
-                : AppColors.white,
-            textStyle: const TextStyle(
-              fontFamily: 'Montserrat',
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          onPressed: !result.eligible || _busy
+        AppButton(
+          icon: FeatherIcons.mic,
+          label: 'Start Practice Interview',
+          height: 50,
+          onTap: !result.eligible || _busy
               ? null
               : () => context.push(
                   Uri(
@@ -566,9 +586,14 @@ class JobMatchResults extends StatelessWidget {
 }
 
 class _QuestionDeck extends StatefulWidget {
-  const _QuestionDeck({super.key, required this.questions});
+  const _QuestionDeck({
+    super.key,
+    required this.questions,
+    required this.suggestedAnswers,
+  });
 
   final List<String> questions;
+  final List<List<String>> suggestedAnswers;
 
   @override
   State<_QuestionDeck> createState() => _QuestionDeckState();
@@ -576,8 +601,145 @@ class _QuestionDeck extends StatefulWidget {
 
 class _QuestionDeckState extends State<_QuestionDeck> {
   int _index = 0;
+  bool _showAnswer = false;
 
-  void _select(int index) => setState(() => _index = index);
+  void _select(int index) => setState(() {
+    _index = index;
+    _showAnswer = false;
+  });
+
+  Widget _flashcard(BuildContext context, AppThemeColors colors, Color accent) {
+    final points = widget.suggestedAnswers.elementAtOrNull(_index) ?? const [];
+    final canReveal = points.isNotEmpty;
+    final reduceMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        (context.watch<AppearanceProvider?>()?.reduceMotion ?? false);
+    final duration = reduceMotion
+        ? Duration.zero
+        : const Duration(milliseconds: 360);
+    return AnimatedSize(
+      duration: reduceMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      alignment: Alignment.topCenter,
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(_index),
+        tween: Tween(begin: 0, end: _showAnswer && canReveal ? 1 : 0),
+        duration: duration,
+        curve: Curves.easeInOut,
+        builder: (context, turn, _) {
+          final answerSide = canReveal && turn >= 0.5;
+          final hint = !canReveal
+              ? 'Suggested answer unavailable for this saved question.'
+              : answerSide
+              ? 'Tap to return to the question'
+              : 'Tap to reveal suggested answer';
+          return Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, 0.001)
+              ..rotateY(math.pi * (answerSide ? turn - 1 : turn)),
+            child: GlassCard(
+              borderRadius: 16,
+              hasMetallicBorder: true,
+              padding: EdgeInsets.zero,
+              child: Material(
+                type: MaterialType.transparency,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: Semantics(
+                  button: canReveal,
+                  liveRegion: true,
+                  child: InkWell(
+                    onTap: canReveal
+                        ? () => setState(() => _showAnswer = !_showAnswer)
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (answerSide) ...[
+                            Text(
+                              'Suggested answer',
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            for (final point in points)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 7),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text('•', style: TextStyle(color: accent)),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        point,
+                                        style: TextStyle(
+                                          color: colors.text,
+                                          fontSize: 13,
+                                          height: 1.42,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ] else ...[
+                            Icon(
+                              Icons.format_quote_rounded,
+                              size: 30,
+                              color: accent,
+                            ),
+                            const SizedBox(height: 7),
+                            Text(
+                              widget.questions[_index],
+                              style: TextStyle(
+                                color: colors.text,
+                                fontSize: 22,
+                                fontWeight: FontWeight.w700,
+                                height: 1.28,
+                                letterSpacing: -0.25,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              Text(
+                                hint,
+                                style: TextStyle(
+                                  color: colors.textSecondary,
+                                  fontSize: 11,
+                                ),
+                              ),
+                              if (canReveal)
+                                Icon(
+                                  Icons.sync_rounded,
+                                  size: 13,
+                                  color: colors.textSecondary,
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
 
   Future<void> _showQuestions(AppThemeColors colors, Color accent) async {
     final index = await showModalBottomSheet<int>(
@@ -680,36 +842,7 @@ class _QuestionDeckState extends State<_QuestionDeck> {
           ],
         ),
         const SizedBox(height: 5),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.bgSecondary,
-            border: Border.all(color: colors.border),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.format_quote_rounded, size: 30, color: accent),
-                const SizedBox(height: 7),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    widget.questions[_index],
-                    style: TextStyle(
-                      color: colors.text,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      height: 1.28,
-                      letterSpacing: -0.25,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _flashcard(context, colors, accent),
         if (total > 1) ...[
           const SizedBox(height: 12),
           Wrap(

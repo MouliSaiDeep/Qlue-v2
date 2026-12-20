@@ -109,19 +109,27 @@ describe('analyzeJobMatch handler', () => {
     expect(fetchAndCleanContent).not.toHaveBeenCalled();
   });
 
-  it('regenerates analysis and questions with one model call and the saved JD', async () => {
+  it('regenerates analysis, questions, and talking points with one model call and the saved JD', async () => {
     getResumeById.mockResolvedValue({userId: 'user-1', status: 'PARSED', parsedData: {skills: ['Node.js']}});
     const previous = {
       jobContent: 'Build reliable Node.js APIs on AWS Lambda.', jobUrl: 'https://example.com/jobs/1',
       expectedQuestions: ['How do you deploy a Lambda function?']
     };
-    const expectedQuestions = ['How would you handle retries in a Lambda API?'];
+    const first = 'How would you handle retries in a Lambda API?';
+    const second = 'How would you diagnose a cold start?';
+    const points = ['Describe what you would retry.', 'Explain how you would bound retries.'];
     invokeModel.mockResolvedValue(llmReply({isJobPosting: true, matchScore: 75,
-      jdSummary: 'Build Node.js APIs.', expectedQuestions}));
+      jdSummary: 'Build Node.js APIs.', expectedQuestions: [
+        {question: first, suggestedPoints: [points[0], points[0], '', points[1]]},
+        {question: ' ', suggestedPoints: ['Discard this answer.']},
+        {question: first, suggestedPoints: ['Discard this duplicate.']},
+        second
+      ]}));
     const save = jest.fn();
     const result = await analyze(authedEvent({resumeId: 'r1'}), {previous, saveSession: save});
-    expect(JSON.parse(result.body).data.expectedQuestions).toEqual(expectedQuestions);
-    expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({jobContent: previous.jobContent, expectedQuestions}));
+    const deck = {expectedQuestions: [first, second], suggestedAnswers: [points, []]};
+    expect(JSON.parse(result.body).data).toMatchObject(deck);
+    expect(save).toHaveBeenCalledWith('user-1', expect.objectContaining({jobContent: previous.jobContent, ...deck}));
     expect(invokeModel).toHaveBeenCalledTimes(1);
     expect(fetchAndCleanContent).not.toHaveBeenCalled();
   });

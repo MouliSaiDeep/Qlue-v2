@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../components/data_loading.dart';
+import '../../components/glass_card.dart';
+import '../../components/glass_controls.dart';
 import '../../context/job_match_provider.dart';
 import '../../context/resume_provider.dart';
 import '../../core/models/resume_model.dart';
@@ -145,188 +148,159 @@ class _JobMatchFormState extends State<JobMatchForm> {
     final surface = t.isDark ? t.bg.withValues(alpha: 0.36) : t.inputBg;
     final selectedSurface = t.primary.withValues(alpha: t.isDark ? 0.26 : 0.10);
 
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.isDark ? t.bgTertiary.withValues(alpha: 0.76) : t.bgSecondary,
-        borderRadius: BorderRadius.circular(23),
-        border: Border.all(
-          color: t.isDark ? t.text.withValues(alpha: 0.30) : t.border,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                for (var i = 0; i < JdSource.values.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _choice(
-                      label: const ['Link', 'PDF', 'Paste'][i],
-                      selected: _source == JdSource.values[i],
-                      surface: surface,
-                      selectedSurface: selectedSurface,
-                      accent: formAccent,
-                      minHeight: 44,
-                      onTap: busy
-                          ? null
-                          : () => setState(() => _source = JdSource.values[i]),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-            const SizedBox(height: 13),
-            if (_source == JdSource.pdf)
-              OutlinedButton.icon(
-                onPressed: busy ? null : _pickPdf,
-                icon: Icon(
-                  _pdfBytes == null
-                      ? FeatherIcons.uploadCloud
-                      : FeatherIcons.fileText,
-                  size: 16,
-                ),
-                label: Text(
-                  _pdfFileName ?? 'Choose a job description PDF',
-                  overflow: TextOverflow.ellipsis,
-                ),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: formAccent,
-                  minimumSize: const Size.fromHeight(49),
-                  side: BorderSide(color: t.border),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  backgroundColor: surface,
-                ),
-              )
-            else
-              TextField(
-                controller: _source == JdSource.link
-                    ? _urlController
-                    : _pasteController,
-                enabled: !busy,
-                keyboardType: _source == JdSource.link
-                    ? TextInputType.url
-                    : TextInputType.multiline,
-                maxLines: _source == JdSource.link ? 1 : 5,
-                style: TextStyle(color: t.text, fontSize: 13),
-                decoration: InputDecoration(
-                  hintText: _source == JdSource.link
-                      ? 'https://company.com/careers/job-id'
-                      : 'Paste the full job description',
-                  hintStyle: TextStyle(color: t.textSecondary, fontSize: 13),
-                  filled: true,
-                  fillColor: surface,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide.none,
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 16,
-                  ),
-                  prefixIcon: Icon(
-                    _source == JdSource.link
-                        ? FeatherIcons.link
-                        : FeatherIcons.clipboard,
-                    size: 16,
-                    color: formAccent,
-                  ),
-                ),
-              ),
-            const SizedBox(height: 15),
-            Text(
-              'RESUME',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.1,
-                color: t.textSecondary,
-              ),
-            ),
-            const SizedBox(height: 5),
-            if (resumes.isEmpty)
-              if (resumesProvider.isLoading)
-                LinearProgressIndicator(
-                  color: formAccent,
-                  semanticsLabel: 'Loading resumes',
-                )
-              else if (resumesProvider.error case final error?)
-                _inlineRetry(t, error, resumesProvider.fetchResumes)
-              else
-                TextButton(
-                  onPressed: () async {
-                    await context.push('/resume/upload');
-                    if (mounted) resumesProvider.fetchResumes();
-                  },
-                  style: TextButton.styleFrom(foregroundColor: formAccent),
-                  child: const Text('Upload a resume'),
-                )
-            else
-              for (final resume in resumes) ...[
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 225),
+    return GlassCard(
+      borderRadius: 24,
+      hasMetallicBorder: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              for (var i = 0; i < JdSource.values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(
                   child: _choice(
-                    label: resume.fileName,
-                    icon: FeatherIcons.fileText,
-                    selected: resume.resumeId == selected?.resumeId,
+                    label: const ['Link', 'PDF', 'Paste'][i],
+                    selected: _source == JdSource.values[i],
                     surface: surface,
                     selectedSurface: selectedSurface,
                     accent: formAccent,
                     minHeight: 44,
                     onTap: busy
                         ? null
-                        : () => setState(
-                            () => _selectedResumeId = resume.resumeId,
-                          ),
+                        : () => setState(() => _source = JdSource.values[i]),
                   ),
                 ),
-                if (resume != resumes.last) const SizedBox(height: 3),
               ],
-            const SizedBox(height: 15),
-            if (match.error case final error?) ...[
-              Text(
-                error,
-                style: TextStyle(color: t.textSecondary, fontSize: 13),
-              ),
-              const SizedBox(height: 10),
             ],
-            FilledButton(
-              onPressed: busy || selected == null
-                  ? null
-                  : () => _analyze(selected),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(50),
-                backgroundColor: t.primary,
-                foregroundColor: Colors.white,
-                disabledBackgroundColor: t.primary.withValues(alpha: 0.38),
-                disabledForegroundColor: t.textSecondary,
+          ),
+          const SizedBox(height: 13),
+          if (_source == JdSource.pdf)
+            OutlinedButton.icon(
+              onPressed: busy ? null : _pickPdf,
+              icon: Icon(
+                _pdfBytes == null
+                    ? FeatherIcons.uploadCloud
+                    : FeatherIcons.fileText,
+                size: 16,
+              ),
+              label: Text(
+                _pdfFileName ?? 'Choose a job description PDF',
+                overflow: TextOverflow.ellipsis,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: formAccent,
+                minimumSize: const Size.fromHeight(49),
+                side: BorderSide(color: t.border),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(17),
-                  side: BorderSide(color: formAccent.withValues(alpha: 0.18)),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                backgroundColor: surface,
+              ),
+            )
+          else
+            TextField(
+              controller: _source == JdSource.link
+                  ? _urlController
+                  : _pasteController,
+              enabled: !busy,
+              keyboardType: _source == JdSource.link
+                  ? TextInputType.url
+                  : TextInputType.multiline,
+              maxLines: _source == JdSource.link ? 1 : 5,
+              style: TextStyle(color: t.text, fontSize: 13),
+              decoration: InputDecoration(
+                hintText: _source == JdSource.link
+                    ? 'https://company.com/careers/job-id'
+                    : 'Paste the full job description',
+                hintStyle: TextStyle(color: t.textSecondary, fontSize: 13),
+                filled: true,
+                fillColor: surface,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 16,
+                ),
+                prefixIcon: Icon(
+                  _source == JdSource.link
+                      ? FeatherIcons.link
+                      : FeatherIcons.clipboard,
+                  size: 16,
+                  color: formAccent,
                 ),
               ),
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        semanticsLabel: 'Submitting analysis',
-                      ),
-                    )
-                  : const Text(
-                      'Analyze Match',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
             ),
+          const SizedBox(height: 15),
+          Text(
+            'RESUME',
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.1,
+              color: t.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 5),
+          if (resumes.isEmpty)
+            if (resumesProvider.isLoading)
+              const LoadingShimmer(
+                label: 'Loading resumes',
+                child: LoadingShape(width: 168, height: 34),
+              )
+            else if (resumesProvider.error case final error?)
+              _inlineRetry(t, error, resumesProvider.fetchResumes)
+            else
+              TextButton(
+                onPressed: () async {
+                  await context.push('/resume/upload');
+                  if (mounted) resumesProvider.fetchResumes();
+                },
+                style: TextButton.styleFrom(foregroundColor: formAccent),
+                child: const Text('Upload a resume'),
+              )
+          else
+            for (final resume in resumes) ...[
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 225),
+                child: _choice(
+                  label: resume.fileName,
+                  icon: FeatherIcons.fileText,
+                  selected: resume.resumeId == selected?.resumeId,
+                  surface: surface,
+                  selectedSurface: selectedSurface,
+                  accent: formAccent,
+                  minHeight: 44,
+                  onTap: busy
+                      ? null
+                      : () =>
+                            setState(() => _selectedResumeId = resume.resumeId),
+                ),
+              ),
+              if (resume != resumes.last) const SizedBox(height: 3),
+            ],
+          const SizedBox(height: 15),
+          if (match.error case final error?) ...[
+            Text(error, style: TextStyle(color: t.textSecondary, fontSize: 13)),
+            const SizedBox(height: 10),
           ],
-        ),
+          AppButton(
+            label: 'Analyze Match',
+            height: 50,
+            onTap: busy || selected == null ? null : () => _analyze(selected),
+            child: busy
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      semanticsLabel: 'Submitting analysis',
+                    ),
+                  )
+                : null,
+          ),
+        ],
       ),
     );
   }
